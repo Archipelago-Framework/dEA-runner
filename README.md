@@ -39,12 +39,15 @@ the service on the host, and troubleshooting.
 
 ## Development hooks
 
+Use uv to set up the development environment from `uv.lock`.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/).
+
 ```bash
-python -m pip install -e '.[dev]'
-python -m pre_commit install --install-hooks
+uv sync --locked
+uv run --locked pre-commit install --install-hooks
 ```
 
 Ruff formats staged Python files. If it makes changes, review and stage them before retrying the
 commit. Vulture scans the Runner packages and tests together on every commit so it can find code
 that loses its last reference. Run both hooks across the checkout with
-`python -m pre_commit run --all-files`.
+`uv run --locked pre-commit run --all-files`.

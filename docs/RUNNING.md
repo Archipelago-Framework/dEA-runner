@@ -3,8 +3,8 @@
 The Runner is an HTTP service ([`API.md`](API.md)). Each run gets a master container and one
 container per island; every record goes to the Redis stream `run:<run id>:runner_logs`
 ([`LOGGING_FORMAT.md`](LOGGING_FORMAT.md)). Nothing is written to disk and nothing is downloaded:
-the benchmark instances are committed (`pytest tests/test_datasets.py` checks them against
-`benchmarks/data/MANIFEST.json`).
+the benchmark instances are committed. Run `uv run --locked pytest tests/test_datasets.py` to check
+them against `benchmarks/data/MANIFEST.json`.
 
 ## The Compose stack
 
@@ -68,12 +68,20 @@ records = list(read_stream(URL, stream_key("<run id>")))
 print(validate_log(records))
 
 frame = pd.DataFrame([r for r in records if r["type"] == "evaluation"])
-frame.groupby("island_id").fitness.min()               # best per island
-frame.groupby("genome_hash").size().sort_values()      # STN node occupancy
-frame[frame.operator == "migration_arrival"]           # migrants, with origin_island
+frame.groupby("island_id").fitness.min()  # best per island
+frame.groupby("genome_hash").size().sort_values()  # STN node occupancy
+frame[frame.operator == "migration_arrival"]  # migrants, with origin_island
 
-undelivered = [e.migration_id for e in join_migration_edges(parse_records(records)) if not e.delivered]
-ends = {r["island_id"]: r["termination_reason"] for r in records if r["type"] == "island_end"}
+undelivered = [
+    e.migration_id
+    for e in join_migration_edges(parse_records(records))
+    if not e.delivered
+]
+ends = {
+    r["island_id"]: r["termination_reason"]
+    for r in records
+    if r["type"] == "island_end"
+}
 ```
 
 `run_start.config` holds the full resolved configuration (the settings under `_runtime`, password
@@ -115,11 +123,10 @@ preset in `config/`.
 ## The service on the host
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e '.[dev]'
+uv sync --locked --no-dev
 docker build --network=host -f docker/Dockerfile.island -t archipelago-island:latest .
 docker build --network=host -f docker/Dockerfile.runner -t archipelago-runner:latest .
-REDIS_URL='redis://:<password>@redis-host:6379/0' python -m service  # port 8000
+REDIS_URL='redis://:<password>@redis-host:6379/0' uv run --locked --no-dev python -m service  # port 8000
 ```
 
 Masters still run in containers from `archipelago-runner`, so rebuild both images after changing
@@ -157,12 +164,12 @@ is in the containers' environment: both deliberate ([`DEPLOYMENT.md`](DEPLOYMENT
 ## Tests
 
 ```bash
-pytest                                  # everything, ~6 min, needs Docker
-pytest -m "not docker"                  # no daemon, ~15 s
-pytest tests/test_service_requests.py   # the API up to starting a run
-pytest tests/test_service_runs.py       # the API end to end: queue, cancel, restart, time limit
-pytest tests/test_stream_contract.py    # whole runs: order, the run_end barrier, stalls, a full Redis
-pytest tests/test_redis_stream.py       # the writer and reader, against Redis 7 and Valkey 8
+uv run --locked pytest                                  # everything, ~6 min, needs Docker
+uv run --locked pytest -m "not docker"                  # no daemon, ~15 s
+uv run --locked pytest tests/test_service_requests.py   # the API up to starting a run
+uv run --locked pytest tests/test_service_runs.py       # the API end to end: queue, cancel, restart, time limit
+uv run --locked pytest tests/test_stream_contract.py    # whole runs: order, the run_end barrier, stalls, a full Redis
+uv run --locked pytest tests/test_redis_stream.py       # the writer and reader, against Redis 7 and Valkey 8
 ```
 
 The suite builds its own `archipelago-island:pytest` and `archipelago-runner:pytest` once per session

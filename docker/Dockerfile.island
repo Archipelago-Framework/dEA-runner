@@ -6,6 +6,7 @@
 # itself. The island gets the run's config in ISLAND_CONFIG and the Runner's settings in the rest
 # of its environment.
 
+FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
 FROM python:3.12-slim
 
 # Fail fast and log promptly: an island's stdout is a post-mortem artefact, and
@@ -13,12 +14,14 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/archipelago \
+    PATH="/opt/venv/bin:$PATH" \
     IN_ARCHIPELAGO_CONTAINER=1
 
 WORKDIR /archipelago
 
-COPY requirements-island.txt ./
-RUN pip install --no-cache-dir -r requirements-island.txt
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --locked --only-group island --no-cache
 
 COPY archipelago_logging/ ./archipelago_logging/
 COPY algorithms/ ./algorithms/

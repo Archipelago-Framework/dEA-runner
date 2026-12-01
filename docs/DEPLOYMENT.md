@@ -11,7 +11,7 @@ Docker socket. The Runner connects to Redis managed by the Archipelago Backend.
 | | |
 | --- | --- |
 | Docker | Engine and the Compose plugin (tested with Engine 29.8 and Compose 5.5). The Runner mounts the socket at `/var/run/docker.sock`. |
-| Images | `archipelago-runner` (225 MB) and `archipelago-island` (215 MB), built on the host by `up --build`. Nothing is pulled from a registry. |
+| Images | `archipelago-runner` and `archipelago-island`, built on the host by `up --build` using Python base images and dependencies pinned in `uv.lock`. |
 | CPU | One core per island keeps an island at full speed: two runs of 5–6 islands use 10–12. Fewer cores only make runs slower. `ISLAND_CPUS` (1.0) caps each island. |
 | Memory | About 0.3 GB per running run on the Runner's side. `ISLAND_MEMORY` (2 GB) caps each island. |
 | Network | The Runner reaches Redis at `REDIS_URL`. The backend reaches the Runner's port at `RUNNER_BIND`. |
