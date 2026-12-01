@@ -44,15 +44,9 @@ Then check it, from a machine that can reach `RUNNER_BIND`:
 curl -s http://<RUNNER_BIND>:<RUNNER_PORT>/health    # {"status":"ok"}: up, and Redis answers
 ```
 
-And run one quick job end to end. The dummy backend needs this repository's Python dependencies
-(`pip install -e .`); it starts the run, follows it, and checks its stream in Redis:
-
-```bash
-python scripts/dummy_backend.py --runner-url http://<RUNNER_BIND>:<RUNNER_PORT> --redis-url "<REDIS_URL>" run DE_Sphere --set evaluation_budget=5000
-```
-
-It prints `finished` and `stream valid: …` and exits 0. Its stream stays in Redis until deleted;
-the Swagger UI at `/docs` lists every endpoint.
+Then submit a short run and poll its status until it reaches `finished`. The run's Redis stream
+should end with `run_end`. See [starting a run](RUNNING.md#starting-runs) and
+[reading its stream](RUNNING.md#reading-a-run).
 
 ---
 
@@ -127,7 +121,7 @@ the backend's `abort` then has to end each stream.
 - [ ] Redis: `noeviction`, ~1.5 GB free, the ACL commands above if it uses a restricted user
 - [ ] From the Runner's host, Redis answers (`/health` is `ok`); from the backend's host, the
       Runner's port answers
-- [ ] A quick run end to end with the dummy backend: `finished`, stream valid
+- [ ] A short run reaches `finished` and its Redis stream ends with `run_end`
 - [ ] The backend has agreed the contract's open items (`cancelled`, the 503s, `run_end.error`, the
       bounds), reads `run:{run_id}:runner_logs`, and its clustering module no longer requires
       `schema_version` (the Runner's records carry none, so until then it refuses every run)

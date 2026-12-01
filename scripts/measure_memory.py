@@ -10,12 +10,7 @@ ignored, and nothing is deleted.
 The runs are started either by hand, in another terminal, or by the script itself: each
 ``--start`` command is launched once the baseline is taken, all of them at the same time.
 
-    python scripts/measure_memory.py --runs 1 \\
-        --start "python scripts/dummy_backend.py run GA_TSP_KroA100"
-
-    python scripts/measure_memory.py --runs 2 --json two.json \\
-        --start "python scripts/dummy_backend.py run GA_TSP_Berlin52" \\
-        --start "python scripts/dummy_backend.py run GP_Yacht"
+    python scripts/measure_memory.py --runs 1 --json cap.json
 
 Redis is found from ``--redis-url``, ``$REDIS_URL`` or ``REDIS_URL`` in the Compose stack's
 ``.env``, so the password need not go on a command line. Uses only redis-py.

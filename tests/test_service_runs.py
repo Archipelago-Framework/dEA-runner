@@ -7,9 +7,6 @@ network, and so do its islands; the session's runner and island images are used.
 from __future__ import annotations
 
 import contextlib
-import io
-import socket
-import threading
 import time
 
 import docker
@@ -283,43 +280,3 @@ def test_health_is_ok_with_redis_reachable(run_broker):
     with _service(run_broker) as client:
         response = client.get("/health")
     assert (response.status_code, response.json()) == (200, {"status": "ok"})
-
-
-def test_the_dummy_backend_drives_a_real_server(run_broker, repository_root):
-    """The service as deployed (uvicorn, a real port), driven over HTTP as the backend would."""
-    import importlib.util
-    import sys
-
-    import uvicorn
-
-    spec = importlib.util.spec_from_file_location("dummy_backend", repository_root / "scripts" / "dummy_backend.py")
-    dummy_backend = importlib.util.module_from_spec(spec)
-    sys.modules["dummy_backend"] = dummy_backend
-    spec.loader.exec_module(dummy_backend)
-
-    with socket.create_server(("127.0.0.1", 0)) as probe:
-        port = probe.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(create_app(settings_for(run_broker)), host="127.0.0.1", port=port, log_level="warning")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    try:
-        deadline = time.monotonic() + 30
-        while not server.started:
-            assert time.monotonic() < deadline, "the server never started"
-            time.sleep(0.1)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = dummy_backend.main([
-                "--runner-url", f"http://127.0.0.1:{port}", "--redis-url", run_broker.url,
-                "run", "DE_Sphere", "--set", "evaluation_budget=2000", "--set", "seed=7",
-            ])
-        printed = out.getvalue()
-        assert code == 0, printed
-        assert '-> 202 {"run_id": "run-' in printed
-        assert "  finished" in printed
-        assert "stream valid: run:run-" in printed
-    finally:
-        server.should_exit = True
-        thread.join(timeout=30)

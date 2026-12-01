@@ -19,16 +19,7 @@ docker compose logs -f runner
 ```
 
 Optional Runner settings such as `MAX_CONCURRENT_RUNS` and `RUN_TIME_LIMIT_SECONDS` go in
-[the same `.env` file](docs/CONFIGURATION.md). With the repository's Python dependencies installed,
-the dummy backend can start a run, follow it to completion and validate its Redis stream.
-
-```bash
-python scripts/dummy_backend.py presets
-python scripts/dummy_backend.py run DE_Sphere
-python scripts/dummy_backend.py run GA_TSP_KroA100 --set evaluation_budget=250000 --set seed=7
-python scripts/dummy_backend.py cancel <run id>
-docker compose down
-```
+[the same `.env` file](docs/CONFIGURATION.md). Stop the Runner with `docker compose down`.
 
 The API (all JSON; every error is `{"error": "<readable message>"}`):
 

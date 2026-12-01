@@ -51,10 +51,10 @@ Two sets of measurements, both on the owner's laptop (Intel Core i3-1115G4, 2 co
 Not covered: overrides that grow records (more generations give GP trees more time to bloat), and
 Valkey (it behaves identically in the tests; its memory was not measured).
 
-To measure the current cap, start the Runner with a test Redis and run
-`python scripts/measure_memory.py --runs 1 --json cap.json --start "python scripts/dummy_backend.py run GA_TSP_KroA100 --set evaluation_budget=250000"`.
-`--start` may be repeated for concurrent runs. Both scripts need a Redis URL reachable from the
-machine running the measurement.
+To measure the current cap, start the Runner with a test Redis reachable from the measurement
+host. Run `python scripts/measure_memory.py --runs 1 --json cap.json`, then submit
+`GA_TSP_KroA100` with `evaluation_budget` set to `250000` once the script takes its baseline.
+Use the [Runner API](RUNNING.md#starting-runs) to submit the run.
 
 ---
 

@@ -26,36 +26,13 @@ The Runner connects to the backend's Redis at `REDIS_URL`. See [`DEPLOYMENT.md`]
 
 ## Starting runs
 
-[`scripts/dummy_backend.py`](../scripts/dummy_backend.py) stands in for the Archipelago Backend
-(this repository's Python dependencies only):
+You can submit a run directly to the Runner's API. Generate a fresh run ID for each submission.
 
 ```bash
-python scripts/dummy_backend.py presets
-python scripts/dummy_backend.py run DE_Sphere
-python scripts/dummy_backend.py run GA_TSP_Berlin52 --set evaluation_budget=50000 --set migration.topology=star
-python scripts/dummy_backend.py run DE_Rastrigin --set migration.enabled=false --set seed=7
-python scripts/dummy_backend.py run GA_TSP_KroA100 --no-wait
-python scripts/dummy_backend.py status <run id>
-python scripts/dummy_backend.py cancel <run id>
-```
-
-`run` mints a run id as the backend does, posts the run, polls every 2 s, and at the end checks the
-stream with `validate_log`. It exits 0 only for a finished run with a valid stream:
-
-```
-POST /runs {"run_id": "run-20261031T114053Z-f1f4dbb3", "preset": "DE_Sphere", "overrides": {}} -> 202 {... "state": "running", "error": null}
-17:10:53  run-20261031T114053Z-f1f4dbb3  running
-17:11:03  run-20261031T114053Z-f1f4dbb3  finished
-stream valid: run:run-20261031T114053Z-f1f4dbb3:runner_logs: 20,372 records, 19,950 evaluations, islands [0, 1, 2, 3, 4]
-```
-
-It finds the Runner and Redis through `.env`, or `--runner-url` / `$RUNNER_URL` and `--redis-url` /
-`$REDIS_URL`. If `.env` uses a Docker service name for Redis, pass a Redis URL reachable from the
-machine running the script. Any HTTP client works too, with a hand-minted id:
-
-```bash
-curl -s -X POST localhost:8000/runs -H 'Content-Type: application/json' \
-  -d '{"run_id": "run-20261031T120000Z-1a2b3c4d", "preset": "DE_Sphere"}'
+run_id="run-$(date -u +%Y%m%dT%H%M%SZ)-$(openssl rand -hex 4)"
+curl -fsS http://127.0.0.1:8000/runs -H 'Content-Type: application/json' \
+  -d "{\"run_id\":\"$run_id\",\"preset\":\"DE_Sphere\",\"overrides\":{\"evaluation_budget\":5000}}"
+curl -fsS "http://127.0.0.1:8000/runs/$run_id"
 ```
 
 The Swagger UI at <http://127.0.0.1:8000/docs> sends real requests (its script comes from a CDN;
@@ -128,15 +105,11 @@ are lost (404). [`API.md`](API.md), "Restarts".
 
 ## Experiment sweeps
 
-```bash
-for i in $(seq 1 30); do python scripts/dummy_backend.py run DE_Rastrigin; done           # 30 independent samples
-for i in $(seq 1 30); do python scripts/dummy_backend.py run DE_Rastrigin --set seed=$i; done  # the same 30 every time
-```
-
-Without a seed every run draws fresh entropy. With one, the loop repeats exactly with migration off,
-and with identical per-island random streams with it on. The problem is pinned either way
-(`run_start.datasets`). Every arm of an override sweep is sized by the same budget; anything else
-(an algorithm parameter, another instance) is a new preset in `config/`.
+Use a fresh run ID for each request and keep `evaluation_budget` fixed across runs. Each run draws
+fresh entropy by default. To repeat a sweep, reuse the same `seed` overrides. With migration off,
+each seeded run repeats exactly. With migration on, the per-island random streams repeat. The
+dataset is pinned in `run_start.datasets`. To change an algorithm parameter or dataset, add a
+preset in `config/`.
 
 ## The service on the host
 
