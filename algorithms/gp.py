@@ -91,7 +91,6 @@ class GeneticProgramming(Algorithm):
             )
 
         self.function_names = names
-        self.function_set_name = function_set_name
         self.min_init_depth = int(min_init_depth)
         self.max_init_depth = int(max_init_depth)
         self.max_depth = int(max_depth)

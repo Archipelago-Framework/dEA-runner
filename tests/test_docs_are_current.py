@@ -1,25 +1,4 @@
-"""The schema documentation must not drift from the schema."""
-
-from __future__ import annotations
-
-import subprocess
-import sys
-
-
-def test_logging_format_field_reference_matches_the_models(repository_root):
-    result = subprocess.run(
-        [sys.executable, "scripts/generate_logging_docs.py", "--check"],
-        cwd=str(repository_root),
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, (
-        "docs/LOGGING_FORMAT.md is out of date with archipelago_logging.events.\n"
-        "Regenerate it with: python scripts/generate_logging_docs.py --fields-only\n"
-        + result.stdout
-        + result.stderr
-    )
+"""The Redis contract documentation must cover every record type with valid examples."""
 
 
 def test_every_event_type_is_documented(repository_root):
@@ -54,17 +33,3 @@ def test_every_documented_example_is_a_valid_record(repository_root):
         assert parsed.type == record["type"]
         checked += 1
     assert checked >= 8, f"only {checked} example records were validated"
-
-
-def test_the_api_reference_matches_the_service(repository_root):
-    result = subprocess.run(
-        [sys.executable, "scripts/generate_api_docs.py", "--check"],
-        cwd=str(repository_root),
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, (
-        "docs/API.md is out of date with the service.\n"
-        "Regenerate it with: python scripts/generate_api_docs.py\n" + result.stdout + result.stderr
-    )

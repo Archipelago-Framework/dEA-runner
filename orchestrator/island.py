@@ -25,17 +25,12 @@ __all__ = ["main", "run_island"]
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="orchestrator.island",
-        description=f"Run a single Archipelago island, configured by ${ISLAND_CONFIG_ENV}. "
-        "Normally launched by the master, but runnable by hand for debugging one island.",
+        description=f"Run an island for the master, configured by ${ISLAND_CONFIG_ENV}.",
     )
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--island-id", type=int, required=True)
-    parser.add_argument(
-        "--control-host",
-        default=None,
-        help="Master control host. Omit to run this island standalone, with no migration.",
-    )
-    parser.add_argument("--control-port", type=int, default=0)
+    parser.add_argument("--control-host", required=True)
+    parser.add_argument("--control-port", type=int, required=True)
     return parser.parse_args(argv)
 
 
@@ -45,7 +40,7 @@ def run_island(
     *,
     run_id: str,
     island_id: int,
-    control_address: tuple[str, int] | None,
+    control_address: tuple[str, int],
 ) -> IslandResult:
     """Run one island to completion and return its result."""
     runner = IslandRunner(config, settings, island_id, run_id, control_address=control_address)
@@ -65,9 +60,6 @@ def run_island(
 def main(argv: list[str] | None = None) -> int:
     """Run one island; exit non-zero if it failed."""
     args = _parse_args(argv)
-    control_address = (
-        (args.control_host, args.control_port) if args.control_host and args.control_port else None
-    )
     try:
         config = RunConfig.model_validate_json(os.environ[ISLAND_CONFIG_ENV])
         result = run_island(
@@ -75,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
             ServiceSettings.from_env(),
             run_id=args.run_id,
             island_id=args.island_id,
-            control_address=control_address,
+            control_address=(args.control_host, args.control_port),
         )
     except Exception:
         # The island never got as far as reporting; the master reads this from the

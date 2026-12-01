@@ -1,9 +1,5 @@
 # Architecture
 
-How the Runner is put together, and why: the decisions that were not obvious, or that a reasonable
-person would have made differently. The platform around it, and the history of these decisions, are
-in `docs/HANDOFF.md` (§2.1 for the names used here).
-
 The Runner is an HTTP service the Archipelago Backend calls. Each run is an island-model EA, a
 master container and one container per island, appending every record to the Redis stream
 `run:{run_id}:runner_logs`, which the backend's Worker Pool reads live.
@@ -237,7 +233,7 @@ Making that identical would need synchronous migration, which changes the model 
 * **Intra-island parallelism**: out of scope; each island is single-threaded apart from its
   writer's pump.
 * **Hardware telemetry**: interleaved into the search record, it made every consumer filter it out.
-  `run_start.host` has the provenance; whether telemetry returns is open (`HANDOFF.md` §8).
+  `run_start.host` records host provenance.
 * **Bit-identical runs with migration**: see §9; the dataset is pinned regardless.
 * **Repair operators**: out of scope; infeasibility is a graded penalty (knapsack) or bound
   clipping.

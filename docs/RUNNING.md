@@ -30,15 +30,18 @@ You can submit a run directly to the Runner's API. Generate a fresh run ID for e
 
 ```bash
 run_id="run-$(date -u +%Y%m%dT%H%M%SZ)-$(openssl rand -hex 4)"
-curl -fsS http://127.0.0.1:8000/runs -H 'Content-Type: application/json' \
+curl -fsS http://172.17.0.1:9000/runs -H 'Content-Type: application/json' \
   -d "{\"run_id\":\"$run_id\",\"preset\":\"DE_Sphere\",\"overrides\":{\"evaluation_budget\":5000}}"
-curl -fsS "http://127.0.0.1:8000/runs/$run_id"
+curl -fsS "http://172.17.0.1:9000/runs/$run_id"
 ```
 
-The Swagger UI at <http://127.0.0.1:8000/docs> sends real requests (its script comes from a CDN;
+The Swagger UI at <http://172.17.0.1:9000/docs> sends real requests (its script comes from a CDN;
 `/openapi.json` does not need one).
 
-### With the real Archipelago Backend
+### With the Archipelago Backend
+
+The same-host setup in [the deployment guide](DEPLOYMENT.md) uses the host's Docker bridge address.
+If you prefer Docker service names, attach the Runner to the backend's Compose network.
 
 The backend's own `compose.yaml` starts its API, workers, PostgreSQL and Redis. Put the Runner on
 that Compose network by uncommenting the `backend` network configuration in
@@ -51,9 +54,7 @@ Then point each at the other:
 docker compose up -d --build
 ```
 
-Runs then start through the backend's `POST /runs` (`{preset, overrides, stream, clustering}`), and
-its `GET /runs/{id}/events` streams progress. The end-to-end test of 2026-11-01, and what it found,
-is in `docs/HANDOFF.md` §9.
+The backend's `POST /runs` starts runs and its `GET /runs/{id}/events` streams progress.
 
 ## Reading a run
 
@@ -153,20 +154,6 @@ host, masters and islands use the host's network. (Bridged islands reaching the 
 The socket gives the service and the masters root on the host, and the Redis URL with its password
 is in the containers' environment: both deliberate ([`DEPLOYMENT.md`](DEPLOYMENT.md), "Security").
 
-## Debugging one island
-
-The island image runs one island alone (no master, so no migration):
-
-```bash
-docker run --rm --network host \
-  -e REDIS_URL=redis://:<password>@127.0.0.1:6380/0 \
-  -e ISLAND_CONFIG="$(python -c 'from service.presets import load_presets; print(load_presets()["DE_Sphere"].build("run-20261031T120000Z-0000dbg1", {}).model_dump_json())')" \
-  archipelago-island:latest --run-id run-20261031T120000Z-0000dbg1 --island-id 0
-```
-
-Its records go to `run:run-20261031T120000Z-0000dbg1:runner_logs` without a `run_start`, so read
-them with `read_stream` (`validate_log` would refuse them). It exits 1 if the island failed.
-
 ## Tests
 
 ```bash
@@ -187,7 +174,7 @@ containers on random ports. Without a daemon, Docker tests skip with the reason.
 | Message | Cause and fix |
 | --- | --- |
 | `set REDIS_URL in .env` or `set RUNNER_BIND in .env` | Copy `.env.example` to `.env` and fill in both settings |
-| `Bind for 127.0.0.1:8000 failed: port is already allocated` | Set a free `RUNNER_PORT` in `.env` |
+| `Bind for 172.17.0.1:9000 failed: port is already allocated` | Set a free `RUNNER_PORT` in `.env` |
 | `GET /runs/<id>` 404 for a run that was running | It was still queued when the Runner restarted, or Redis restarted and took its stream |
 | 409 `run:… already holds N entries, but this Runner has no record of the run` | The run id was used before; mint a new one |
 | `island image 'archipelago-island:latest' not found` / `could not start the run's master container: … 404` | The Runner never builds images: `docker compose up -d --build` |

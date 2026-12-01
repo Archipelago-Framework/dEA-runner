@@ -22,7 +22,7 @@ these overrides, exactly as `GET /presets` publishes them:
 | Override key | Type | Bounds |
 | --- | --- | --- |
 | `num_islands` | int | 4 – 6 |
-| `evaluation_budget` | int | 1,000 – 250,000 (the maximum is a memory bound, mostly the backend's: [`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md)) |
+| `evaluation_budget` | int | 1,000 – 250,000 (the maximum bounds Redis and clustering memory) |
 | `target_generations` | int | ≥ 2 |
 | `termination.stagnation_generations` | int | ≥ 0; consecutive generations without improvement before an island stops; 0 disables stagnation stopping |
 | `migration.enabled` | bool | `false` gives a baseline with no migration, which with `seed` repeats record for record; the other `migration.*` rules then do not apply |
@@ -170,7 +170,7 @@ only guard before the backend, and under Pydantic 2 the faster path (≈5 µs ag
 rejected record stops the island and consumes no `seq` or `eval_index`.
 
 Volume is linear in `evaluation_budget`: `GA_TSP_KroA100` appends ~100,000 records, 110 MB of record
-data, 130 MB in Redis ([`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md)).
+data, 130 MB in Redis.
 
 ---
 

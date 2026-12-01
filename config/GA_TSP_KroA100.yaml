@@ -2,8 +2,7 @@
 # 100-city instance, with looser termination so the run spends its budget.
 #
 # kroA100's optimal tour length is 21282. Each record carries a 100-city
-# permutation, which makes this the heaviest preset in Redis
-# (docs/MEMORY_MEASUREMENTS.md).
+# permutation, which makes this the heaviest preset in Redis.
 
 description: "Permutation GA (OX + inversion) on TSPLIB kroA100 (100 cities)."
 

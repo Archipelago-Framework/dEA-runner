@@ -18,7 +18,6 @@ __all__ = [
     "register",
     "create_algorithm",
     "accepted_parameters",
-    "available_algorithms",
     "algorithm_class",
     "AlgorithmNotFound",
     "IncompatibleAlgorithm",
@@ -43,14 +42,6 @@ def register(algorithm_class_: type[Algorithm]) -> type[Algorithm]:
         raise ValueError(f"algorithm {key!r} is already registered")
     _REGISTRY[key] = algorithm_class_
     return algorithm_class_
-
-
-def available_algorithms() -> dict[str, list[str]]:
-    """Registered algorithm names mapped to the domains each can search."""
-    return {
-        name: sorted(domain.value for domain in cls.supported_domains)
-        for name, cls in sorted(_REGISTRY.items())
-    }
 
 
 def algorithm_class(name: str) -> type[Algorithm]:

@@ -1,25 +1,11 @@
 {
   "files": {
-    "cec/shift_data_1.txt": {
-      "bytes": 2502,
-      "group": "cec",
-      "note": "CEC2017 shift vector, function 1",
-      "sha256": "d9f46351997bbdc4303e9aa7e6e7b271126db11642e992e8e114511424d12b9d",
-      "url": "https://raw.githubusercontent.com/lacerdamarcelo/cec17_python/master/input_data/shift_data_1.txt"
-    },
     "cec/shift_data_3.txt": {
       "bytes": 2502,
       "group": "cec",
       "note": "CEC2017 shift vector, function 3",
       "sha256": "c341a9cb4bbfd6fd87c72941b2989a2a3e9722cf57300576464a186e93334201",
       "url": "https://raw.githubusercontent.com/lacerdamarcelo/cec17_python/master/input_data/shift_data_3.txt"
-    },
-    "knapsack/inverse_strongly_correlated_n100_R1000.kp": {
-      "bytes": 820,
-      "group": "knapsack",
-      "note": "Pisinger inverse strongly correlated, n=100, R=1000",
-      "sha256": "003caffe83f4673fe494f390c3a7677ab426020ae0079de9eb4702d3df88d347",
-      "url": "https://raw.githubusercontent.com/likr/kplib/master/03InverseStronglyCorrelated/n00100/R01000/s000.kp"
     },
     "knapsack/strongly_correlated_n100_R1000.kp": {
       "bytes": 820,
@@ -28,26 +14,12 @@
       "sha256": "a496027b76d6d559f423bb5041fe9b4e6d8aa220e5cee483ee0424b7540a3627",
       "url": "https://raw.githubusercontent.com/likr/kplib/master/02StronglyCorrelated/n00100/R01000/s000.kp"
     },
-    "knapsack/strongly_correlated_n200_R1000.kp": {
-      "bytes": 1617,
-      "group": "knapsack",
-      "note": "Pisinger strongly correlated, n=200, R=1000",
-      "sha256": "f968720314a5c81badc344dd81099147d26c22d3ae4b44b7c44966a941c5242e",
-      "url": "https://raw.githubusercontent.com/likr/kplib/master/02StronglyCorrelated/n00200/R01000/s000.kp"
-    },
     "knapsack/uncorrelated_n100_R1000.kp": {
       "bytes": 794,
       "group": "knapsack",
       "note": "Pisinger uncorrelated, n=100, R=1000 (easiest family)",
       "sha256": "e05b24ea5b60e90ad38a2e4b46c87a73f197a5828b06b8bb298c9668ecfafed5",
       "url": "https://raw.githubusercontent.com/likr/kplib/master/00Uncorrelated/n00100/R01000/s000.kp"
-    },
-    "knapsack/uncorrelated_n200_R1000.kp": {
-      "bytes": 1569,
-      "group": "knapsack",
-      "note": "Pisinger uncorrelated, n=200, R=1000",
-      "sha256": "16765095a4894c4d4261c9577a37b476ecd9064cc46433c534fb0151eb557aee",
-      "url": "https://raw.githubusercontent.com/likr/kplib/master/00Uncorrelated/n00200/R01000/s000.kp"
     },
     "knapsack/weakly_correlated_n100_R1000.kp": {
       "bytes": 799,

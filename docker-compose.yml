@@ -35,7 +35,7 @@ services:
     ports:
       # The Runner has no authentication, and ufw does not filter ports Docker publishes: bind to
       # the address the backend reaches the Runner at, never a public one.
-      - "${RUNNER_BIND:?set RUNNER_BIND in .env (see .env.example)}:${RUNNER_PORT:-8000}:8000"
+      - "${RUNNER_BIND:?set RUNNER_BIND in .env (see .env.example)}:${RUNNER_PORT:-9000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

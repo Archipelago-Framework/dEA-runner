@@ -14,7 +14,7 @@ the Runner and island images. See [deployment and networking](docs/DEPLOYMENT.md
 ```bash
 cp .env.example .env                  # set REDIS_URL and RUNNER_BIND
 docker compose up -d --build
-curl -fsS http://127.0.0.1:8000/health  # with the example bind address and port
+curl -fsS http://172.17.0.1:9000/health  # with the example bind address and port
 docker compose logs -f runner
 ```
 
@@ -31,8 +31,8 @@ The API (all JSON; every error is `{"error": "<readable message>"}`):
 | `POST /runs/{run_id}/cancel` | Cancels it; a running run winds down and its stream still ends with `run_end` | 202 · 200 · 404 · 503 |
 | `GET /health` | Whether the Runner can reach Redis | 200 · 503 |
 
-The Swagger UI at `http://127.0.0.1:8000/docs` documents every endpoint, status and body, and can
+The Swagger UI at `http://172.17.0.1:9000/docs` documents every endpoint, status and body, and can
 send requests; the OpenAPI document is `/openapi.json`.
 
 [`docs/RUNNING.md`](docs/RUNNING.md) covers the rest: the API in detail, reading a run, running
-the service on the host, debugging one island, and troubleshooting.
+the service on the host, and troubleshooting.

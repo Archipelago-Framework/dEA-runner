@@ -88,7 +88,6 @@ class IslandRunner:
         self.settings = settings
         self.island_id = island_id
         self.run_id = run_id
-        self.control_address = control_address
         self.node_id = resolve_node_id()
         if container_id is None and (
             os.path.exists("/.dockerenv") or os.environ.get("IN_ARCHIPELAGO_CONTAINER")

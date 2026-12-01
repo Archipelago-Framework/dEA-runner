@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 
 import pytest
 
@@ -539,30 +538,6 @@ def test_every_algorithm_runs_distributed_and_logs_validly(
     encodings = {event.genome_encoding for event in _evaluations(records)}
     assert len(encodings) == 1, "one island algorithm produces one genome encoding"
     assert summary.total_evaluations <= config.evaluation_budget
-
-
-def test_an_island_can_be_run_standalone_for_debugging(tmp_path, island_image, run_broker):
-    """One island, no master: the image's entrypoint must not require a control plane."""
-    config = _config(run_broker, target_generations=4)
-    run_id = "run-20261027T120000Z-5ad1a10e"
-
-    result = subprocess.run(
-        [
-            "docker", "run", "--rm", "--network", "host",
-            "-e", f"ISLAND_CONFIG={config.model_dump_json()}",
-            "-e", f"REDIS_URL={run_broker.url}",
-            island_image,
-            "--run-id", run_id,
-            "--island-id", "0",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    types = {record["type"] for record in read_stream(run_broker.url, stream_key(run_id))}
-    assert {"island_start", "evaluation", "generation_end", "island_end"} <= types
-    assert "migration_send" not in types
 
 
 def test_a_supplied_run_id_is_used_everywhere(tmp_path, repository_root, run_broker):

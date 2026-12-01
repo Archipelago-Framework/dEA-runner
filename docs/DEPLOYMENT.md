@@ -13,14 +13,13 @@ Docker socket. The Runner connects to Redis managed by the Archipelago Backend.
 | Docker | Engine and the Compose plugin (tested with Engine 29.8 and Compose 5.5). The Runner mounts the socket at `/var/run/docker.sock`. |
 | Images | `archipelago-runner` (225 MB) and `archipelago-island` (215 MB), built on the host by `up --build`. Nothing is pulled from a registry. |
 | CPU | One core per island keeps an island at full speed: two runs of 5–6 islands use 10–12. Fewer cores only make runs slower. `ISLAND_CPUS` (1.0) caps each island. |
-| Memory | About 0.3 GB per running run on the Runner's side (an island uses ~45–50 MB, a master ~50 MB, the service ~75 MB); `ISLAND_MEMORY` (2 GB) is a cap per island, not a reservation. The whole platform's needs, backend included, are in [`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md) §3. |
+| Memory | About 0.3 GB per running run on the Runner's side. `ISLAND_MEMORY` (2 GB) caps each island. |
 | Network | The Runner reaches Redis at `REDIS_URL`. The backend reaches the Runner's port at `RUNNER_BIND`. |
 
 **Redis** (the backend's) must have `maxmemory-policy noeviction`, no `MAXLEN` on the streams, a
-password, and about 0.8 GB free for runner streams: two concurrent runs at the 250,000-evaluation
-cap hold ~650 MB. Measured at the old cap of 500,000: 1.3 GB for the streams, and with the
-backend's workers reading without `COUNT` Redis peaked at 1.81 GB of its 2 GB `maxmemory` ([`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md) §3). The backend expires
-each stream once processed. A restricted ACL user needs `PING`, `XADD`, `XLEN`, `XRANGE`, `XREVRANGE`,
+password, and about 0.8 GB free for runner streams. Two concurrent runs at the 250,000-evaluation
+cap hold about 650 MB, plus memory for Redis clients. The backend expires each stream once
+processed. A restricted ACL user needs `PING`, `XADD`, `XLEN`, `XRANGE`, `XREVRANGE`,
 `CLIENT ID` and `CLIENT KILL`.
 
 ---
@@ -34,9 +33,14 @@ cp .env.example .env        # REDIS_URL, RUNNER_BIND; optional settings below th
 docker compose up -d --build
 ```
 
-Compose reads `.env` automatically. If Redis runs in the backend's Compose project on the same
-host, attach the Runner to the backend's network and use the Redis service name in `REDIS_URL`.
-See [the shared-network setup](RUNNING.md#with-the-real-archipelago-backend).
+Compose reads `.env` automatically. With both projects on the same Linux host and the backend's
+Redis published on port 6379, the example uses the host's Docker bridge address for Redis and
+port 9000 for the Runner. Set the backend's `ARCHIPELAGO_RUNNER_URL` to
+`http://172.17.0.1:9000` if that is your bridge address. The backend's `GET /health` reports
+`"ready": true` once it can reach the Runner, Redis and PostgreSQL.
+
+For an alternative setup using Docker service names, see the
+[shared-network setup](RUNNING.md#with-the-archipelago-backend).
 
 Then check it, from a machine that can reach `RUNNER_BIND`:
 
@@ -122,6 +126,4 @@ the backend's `abort` then has to end each stream.
 - [ ] From the Runner's host, Redis answers (`/health` is `ok`); from the backend's host, the
       Runner's port answers
 - [ ] A short run reaches `finished` and its Redis stream ends with `run_end`
-- [ ] The backend has agreed the contract's open items (`cancelled`, the 503s, `run_end.error`, the
-      bounds), reads `run:{run_id}:runner_logs`, and its clustering module no longer requires
-      `schema_version` (the Runner's records carry none, so until then it refuses every run)
+- [ ] The backend's `GET /health` reports `"ready": true`
