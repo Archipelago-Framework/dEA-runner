@@ -12,10 +12,10 @@ Two sets of measurements, both on the owner's laptop (Intel Core i3-1115G4, 2 co
 
 ## 1. Redis per run
 
-**Method:** `scripts/measure_memory.py` on the former development stack (Redis with `noeviction` and no
-persistence; the dummy worker reading every stream). It samples `INFO memory` every 100 ms and
-reads each stream's `MEMORY USAGE`. *Record bytes* are the `kind` and `data` fields of every
-entry; *overhead* is `MEMORY USAGE` ÷ record bytes.
+**Method:** `scripts/measure_memory.py` on the former development stack, with Redis configured for
+`noeviction` and no persistence, and with a consumer reading every stream. The script samples
+`INFO memory` every 100 ms and reads each stream's `MEMORY USAGE`. *Record bytes* are the
+`kind` and `data` fields of every entry. *Overhead* is `MEMORY USAGE` ÷ record bytes.
 
 ### Every preset at its default budget
 
