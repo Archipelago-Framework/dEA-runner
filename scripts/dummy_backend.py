@@ -12,9 +12,8 @@ checks the run's stream with ``validate_log``: every record present, each island
 order, ``run_start`` first and ``run_end`` last. It exits 0 only for a finished run with a valid
 stream.
 
-The Runner is found from ``--runner-url``, else ``$RUNNER_URL``, else the compose stack's ``.env``
-(``RUNNER_HOST_PORT``); Redis likewise from ``--redis-url``, ``$REDIS_URL`` or ``.env``
-(``REDIS_PASSWORD``, ``REDIS_HOST_PORT``).
+The Runner is found from ``--runner-url``, ``$RUNNER_URL`` or ``.env`` (``RUNNER_BIND`` and
+``RUNNER_PORT``). Redis is found from ``--redis-url``, ``$REDIS_URL`` or ``REDIS_URL`` in ``.env``.
 """
 
 from __future__ import annotations
@@ -55,7 +54,10 @@ def runner_url(explicit: str | None) -> str:
         return explicit.rstrip("/")
     if os.environ.get("RUNNER_URL"):
         return os.environ["RUNNER_URL"].rstrip("/")
-    return f"http://127.0.0.1:{_env_file().get('RUNNER_HOST_PORT', '8000')}"
+    settings = _env_file()
+    host = os.environ.get("RUNNER_BIND") or settings.get("RUNNER_BIND") or "127.0.0.1"
+    port = os.environ.get("RUNNER_PORT") or settings.get("RUNNER_PORT") or settings.get("RUNNER_HOST_PORT", "8000")
+    return f"http://{host}:{port}"
 
 
 def redis_url(explicit: str | None) -> str:
@@ -64,6 +66,8 @@ def redis_url(explicit: str | None) -> str:
     if os.environ.get("REDIS_URL"):
         return os.environ["REDIS_URL"]
     settings = _env_file()
+    if settings.get("REDIS_URL"):
+        return settings["REDIS_URL"]
     password = settings.get("REDIS_PASSWORD")
     auth = f":{password}@" if password else ""
     return f"redis://{auth}127.0.0.1:{settings.get('REDIS_HOST_PORT', '6380')}/0"

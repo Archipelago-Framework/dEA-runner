@@ -121,6 +121,8 @@ def test_the_redis_url_comes_from_the_compose_env_file(tmp_path, monkeypatch):
     monkeypatch.setattr(measure_memory, "REPOSITORY_ROOT", tmp_path)
     monkeypatch.delenv("REDIS_URL", raising=False)
     assert measure_memory._redis_url(None) == "redis://:s3cret@127.0.0.1:6390/0"
+    (tmp_path / ".env").write_text("REDIS_URL='redis://backend:6379/0'\n", encoding="utf-8")
+    assert measure_memory._redis_url(None) == "redis://backend:6379/0"
     monkeypatch.setenv("REDIS_URL", "redis://elsewhere:6379/0")
     assert measure_memory._redis_url(None) == "redis://elsewhere:6379/0"
     assert measure_memory._redis_url("redis://given:1/0") == "redis://given:1/0"

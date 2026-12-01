@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A dummy Worker Pool worker: follows every run's stream and prints what lands in it.
 
-Stands in for the Archipelago Backend's clustering workers in the local compose stack. It
+Stands in for the Archipelago Backend's clustering workers during local testing. It
 depends only on redis-py, as a real worker would, and reads ``run:*:runner_logs`` streams without a
 consumer group: it watches, and takes nothing from anyone.
 

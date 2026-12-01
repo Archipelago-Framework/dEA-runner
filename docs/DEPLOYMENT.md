@@ -1,10 +1,8 @@
 # Deploying the Runner
 
-The Runner is deployed as one container (`docker-compose.prod.yml`) on a Docker host. For every
+The Runner is deployed as one container (`docker-compose.yml`) on a Docker host. For every
 run it starts a master container, and the master one container per island, through the host's
-Docker socket. Redis is the Archipelago Backend's. Where the Runner and Redis will run is not yet
-decided (`docs/HANDOFF.md` §8); this guide holds for any of the arrangements README "Production"
-lists.
+Docker socket. The Runner connects to Redis managed by the Archipelago Backend.
 
 ---
 
@@ -16,7 +14,7 @@ lists.
 | Images | `archipelago-runner` (225 MB) and `archipelago-island` (215 MB), built on the host by `up --build`. Nothing is pulled from a registry. |
 | CPU | One core per island keeps an island at full speed: two runs of 5–6 islands use 10–12. Fewer cores only make runs slower. `ISLAND_CPUS` (1.0) caps each island. |
 | Memory | About 0.3 GB per running run on the Runner's side (an island uses ~45–50 MB, a master ~50 MB, the service ~75 MB); `ISLAND_MEMORY` (2 GB) is a cap per island, not a reservation. The whole platform's needs, backend included, are in [`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md) §3. |
-| Network | The Runner reaches Redis (README "Reaching Redis"); the backend reaches the Runner's port, bound to `RUNNER_BIND`. |
+| Network | The Runner reaches Redis at `REDIS_URL`. The backend reaches the Runner's port at `RUNNER_BIND`. |
 
 **Redis** (the backend's) must have `maxmemory-policy noeviction`, no `MAXLEN` on the streams, a
 password, and about 0.8 GB free for runner streams: two concurrent runs at the 250,000-evaluation
@@ -32,9 +30,13 @@ each stream once processed. A restricted ACL user needs `PING`, `XADD`, `XLEN`, 
 ```bash
 git clone git@github.com:FYP-Archipelago/baseline-dEA.git && cd baseline-dEA
 git checkout <the commit or tag to deploy>
-cp .env.prod.example .env.prod        # REDIS_URL, RUNNER_BIND; optional settings below them
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+cp .env.example .env        # REDIS_URL, RUNNER_BIND; optional settings below them
+docker compose up -d --build
 ```
+
+Compose reads `.env` automatically. If Redis runs in the backend's Compose project on the same
+host, attach the Runner to the backend's network and use the Redis service name in `REDIS_URL`.
+See [the shared-network setup](RUNNING.md#with-the-real-archipelago-backend).
 
 Then check it, from a machine that can reach `RUNNER_BIND`:
 
@@ -57,8 +59,8 @@ the Swagger UI at `/docs` lists every endpoint.
 ## Operating it
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod ps
-docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f runner    # requests, queue errors
+docker compose ps
+docker compose logs -f runner    # requests, queue errors
 docker ps --filter label=app=archipelago                  # every master and island now running
 docker logs archipelago-<last 8 hex of the run id>-master # one run's master, while it runs
 ```
@@ -79,7 +81,7 @@ docker logs archipelago-<last 8 hex of the run id>-master # one run's master, wh
 
 ```bash
 git fetch && git checkout <new commit or tag>
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose up -d --build
 ```
 
 This rebuilds both images and replaces the Runner's container. Runs already running carry on, on
@@ -92,7 +94,7 @@ previous commit. The record format is not versioned: change it only in step with
 ## Stopping
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod down
+docker compose down
 ```
 
 This stops the Runner only. Running masters are independent containers: they finish their runs
@@ -111,7 +113,7 @@ the backend's `abort` then has to end each stream.
   that host that you would not trust it with.
 * **No authentication:** anyone who reaches the Runner's port can start and cancel runs. Bind it
   (`RUNNER_BIND`) to `127.0.0.1` or a private address; ufw does not filter ports Docker publishes.
-* **The Redis password** is in `.env.prod` (gitignored) and in the environment of the Runner, the
+* **The Redis password** is in `.env` (gitignored) and in the environment of the Runner, the
   masters and the islands, readable with `docker inspect` by anyone with Docker access. It never
   reaches a record: `run_start` carries the settings with it redacted.
 * **Islands run as an unprivileged user** (uid 1000) with no socket; the Runner and the masters run
@@ -121,7 +123,7 @@ the backend's `abort` then has to end each stream.
 
 ## Before going live
 
-- [ ] `.env.prod`: `REDIS_URL` with the backend's password; `RUNNER_BIND` a private address
+- [ ] `.env`: `REDIS_URL` with the backend's password; `RUNNER_BIND` a private address
 - [ ] Redis: `noeviction`, ~1.5 GB free, the ACL commands above if it uses a restricted user
 - [ ] From the Runner's host, Redis answers (`/health` is `ok`); from the backend's host, the
       Runner's port answers

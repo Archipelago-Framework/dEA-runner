@@ -12,7 +12,7 @@ Two sets of measurements, both on the owner's laptop (Intel Core i3-1115G4, 2 co
 
 ## 1. Redis per run
 
-**Method:** `scripts/measure_memory.py` on the compose stack (Redis with `noeviction` and no
+**Method:** `scripts/measure_memory.py` on the former development stack (Redis with `noeviction` and no
 persistence; the dummy worker reading every stream). It samples `INFO memory` every 100 ms and
 reads each stream's `MEMORY USAGE`. *Record bytes* are the `kind` and `data` fields of every
 entry; *overhead* is `MEMORY USAGE` ÷ record bytes.
@@ -51,10 +51,10 @@ entry; *overhead* is `MEMORY USAGE` ÷ record bytes.
 Not covered: overrides that grow records (more generations give GP trees more time to bloat), and
 Valkey (it behaves identically in the tests; its memory was not measured).
 
-**Repeating it:** with the compose stack up, `python scripts/measure_memory.py --runs 1 --json
-cap.json --start "python scripts/dummy_backend.py run GA_TSP_KroA100 --set evaluation_budget=500000"`.
-`--start` may be repeated (concurrent runs) and may hold a loop over presets;
-`docker compose restart redis dummy-worker` empties Redis between scenarios.
+To measure the current cap, start the Runner with a test Redis and run
+`python scripts/measure_memory.py --runs 1 --json cap.json --start "python scripts/dummy_backend.py run GA_TSP_KroA100 --set evaluation_budget=250000"`.
+`--start` may be repeated for concurrent runs. Both scripts need a Redis URL reachable from the
+machine running the measurement.
 
 ---
 
@@ -62,7 +62,7 @@ cap.json --start "python scripts/dummy_backend.py run GA_TSP_KroA100 --set evalu
 
 **Setup.** The Archipelago Backend at `f40542c` (2026-11-01; clustering module `5468c5b`), from its
 own `compose.yaml`: API, two Worker Pool workers, PostgreSQL 16, Redis 7.4 with `--maxmemory 2gb`,
-`noeviction` and `appendonly yes`. The Runner from `docker-compose.prod.yml` on the backend's
+`noeviction` and `appendonly yes`. The Runner from `docker-compose.yml` on the backend's
 network. Every run was started with the backend's `POST /runs`, clustering `{"birch": true}`,
 on `GA_TSP_KroA100`, the heaviest preset.
 

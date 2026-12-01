@@ -1,48 +1,14 @@
-# The local stack: Redis, the Runner service, and a dummy Worker Pool worker that prints every
-# record as it lands in Redis.
+# The dEA Runner uses the Archipelago Backend's Redis. Copy .env.example to .env,
+# set REDIS_URL and RUNNER_BIND, then run docker compose up -d --build.
 #
-#   cp .env.example .env          # set REDIS_PASSWORD
-#   docker compose up -d --build
-#   docker compose logs -f dummy-worker
-#
-# Then start runs through the Runner's API, as the Archipelago Backend would; the dummy backend
-# mints a run id, starts the run, follows it to the end and checks its stream:
-#   python scripts/dummy_backend.py run DE_Sphere
-#
-# The Runner starts one master container per run, and each master creates its islands, all as
-# sibling containers through the mounted Docker socket, connected to this stack's network, so
-# they reach Redis as `redis` too. Redis keeps everything in memory: stopping it (stop, restart,
-# down, or Ctrl+C on an attached `up`) deletes every stream.
+# The Runner starts one master container per run, and each master starts its islands through
+# the Docker socket. They join the Runner's networks to reach Redis at the same address.
 
-name: archipelago
+name: archipelago-runner
 
 services:
-  redis:
-    image: redis:7-alpine
-    command:
-      - redis-server
-      - --requirepass
-      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (see .env.example)}
-      - --maxmemory-policy
-      - noeviction
-      - --save
-      - ""
-      - --appendonly
-      - "no"
-    environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD}
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 2s
-      timeout: 3s
-      retries: 15
-    ports:
-      - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
-    # Back with the Runner after a reboot, empty: it keeps nothing on disk.
-    restart: unless-stopped
-
-  # Build-only: makes `up --build` build the image the Runner's masters start islands from. It
-  # exits as soon as it starts.
+  # Build-only: makes `--build` build the image each run's master starts islands from. It exits as
+  # soon as it starts.
   island:
     build:
       context: .
@@ -59,32 +25,36 @@ services:
       network: host
     image: archipelago-runner:latest
     depends_on:
-      redis:
-        condition: service_healthy
       island:
         condition: service_completed_successfully
+    env_file: .env
+    environment:
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env (see .env.example)}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    ports:
+      # The Runner has no authentication, and ufw does not filter ports Docker publishes: bind to
+      # the address the backend reaches the Runner at, never a public one.
+      - "${RUNNER_BIND:?set RUNNER_BIND in .env (see .env.example)}:${RUNNER_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
-      interval: 5s
+      interval: 10s
       timeout: 3s
-      retries: 12
-    ports:
-      - "127.0.0.1:${RUNNER_HOST_PORT:-8000}:8000"
+      retries: 6
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    # Redis in a container of another compose project on this host (the backend's): join its
+    # network and put its service name in REDIS_URL. Uncomment these two lines and the `networks`
+    # block below, with that network's name from `docker network ls`.
+    # networks:
+    #   - default
+    #   - backend
 
-  dummy-worker:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.dummy-worker
-      network: host
-    image: archipelago-dummy-worker:latest
-    depends_on:
-      redis:
-        condition: service_healthy
-    environment:
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-    restart: unless-stopped
+# networks:
+#   backend:
+#     external: true
+#     name: <the backend's network>

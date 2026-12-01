@@ -17,9 +17,8 @@ The runs are started either by hand, in another terminal, or by the script itsel
         --start "python scripts/dummy_backend.py run GA_TSP_Berlin52" \\
         --start "python scripts/dummy_backend.py run GP_Yacht"
 
-Redis is found from ``--redis-url``, else ``$REDIS_URL``, else the compose stack's ``.env``
-(``REDIS_PASSWORD``, ``REDIS_HOST_PORT``), so the password need not go on a command line. Uses
-only redis-py, like a Worker Pool worker would.
+Redis is found from ``--redis-url``, ``$REDIS_URL`` or ``REDIS_URL`` in the Compose stack's
+``.env``, so the password need not go on a command line. Uses only redis-py.
 """
 
 from __future__ import annotations
@@ -54,6 +53,8 @@ def _redis_url(explicit: str | None) -> str:
             key, separator, value = line.partition("=")
             if separator and not key.lstrip().startswith("#"):
                 settings[key.strip()] = value.strip().strip("'\"")
+    if settings.get("REDIS_URL"):
+        return settings["REDIS_URL"]
     password = settings.get("REDIS_PASSWORD")
     port = settings.get("REDIS_HOST_PORT", "6380")
     auth = f":{password}@" if password else ""
