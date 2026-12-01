@@ -19,12 +19,15 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0", "pre-commit>=4.0"]
+dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0", "pre-commit>=4.0", "ruff==0.17.6"]
 # The lockfile resolves these alongside the version constraints above.
 island = ["numpy", "pydantic", "PyYAML", "redis"]
 
 [tool.setuptools]
 packages = ["archipelago_logging", "algorithms", "benchmarks", "orchestrator", "orchestrator.backends", "service"]
+
+[tool.ruff.lint]
+select = ["E7", "E9", "F"]
 
 [tool.vulture]
 paths = ["algorithms", "archipelago_logging", "benchmarks", "orchestrator", "service", "tests", "vulture_whitelist.py"]
