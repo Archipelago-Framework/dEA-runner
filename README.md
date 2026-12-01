@@ -36,3 +36,15 @@ send requests; the OpenAPI document is `/openapi.json`.
 
 [`docs/RUNNING.md`](docs/RUNNING.md) covers the rest: the API in detail, reading a run, running
 the service on the host, and troubleshooting.
+
+## Development hooks
+
+```bash
+python -m pip install -e '.[dev]'
+python -m pre_commit install --install-hooks
+```
+
+Ruff formats staged Python files. If it makes changes, review and stage them before retrying the
+commit. Vulture scans the Runner packages and tests together on every commit so it can find code
+that loses its last reference. Run both hooks across the checkout with
+`python -m pre_commit run --all-files`.

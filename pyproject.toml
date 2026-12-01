@@ -19,10 +19,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0"]
+dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0", "pre-commit>=4.0"]
 
 [tool.setuptools]
 packages = ["archipelago_logging", "algorithms", "benchmarks", "orchestrator", "orchestrator.backends", "service"]
+
+[tool.vulture]
+paths = ["algorithms", "archipelago_logging", "benchmarks", "orchestrator", "service", "tests", "vulture_whitelist.py"]
+min_confidence = 60
+ignore_decorators = ["@app.exception_handler", "@app.get", "@app.post", "@field_validator"]
+ignore_names = ["pytestmark"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -43,7 +43,6 @@ class ControlClient:
         self.failed_calls = 0
         self.last_error: str | None = None
 
-
     def connect(self) -> bool:
         """Connect and introduce this island, retrying while the master starts."""
         deadline = time.monotonic() + self.connect_timeout
@@ -51,7 +50,9 @@ class ControlClient:
         while time.monotonic() < deadline and attempt <= self.connect_retries:
             attempt += 1
             try:
-                sock = socket.create_connection((self.host, self.port), timeout=self.connect_timeout)
+                sock = socket.create_connection(
+                    (self.host, self.port), timeout=self.connect_timeout
+                )
                 sock.settimeout(self.request_timeout)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 self._socket = sock
@@ -97,9 +98,8 @@ class ControlClient:
         self.connect()
         return self
 
-    def __exit__(self, *exc_info: object) -> None:
+    def __exit__(self, *_exc_info: object) -> None:
         self.close()
-
 
     def call(self, operation: str, **payload: Any) -> dict[str, Any] | None:
         """Send one request and return its response, or ``None`` if the call failed."""
@@ -109,7 +109,12 @@ class ControlClient:
         try:
             send_message(
                 self._socket,
-                {"op": operation, "island_id": self.island_id, "run_id": self.run_id, **payload},
+                {
+                    "op": operation,
+                    "island_id": self.island_id,
+                    "run_id": self.run_id,
+                    **payload,
+                },
             )
             return recv_message(self._reader)
         except (OSError, ProtocolError) as exc:
@@ -119,9 +124,9 @@ class ControlClient:
             self._close_socket()
             return None
 
-
     def measure_offset(self, samples: int = 5) -> ClockOffset:
         """Estimate this island's clock offset against the master's clock."""
+
         def probe() -> float:
             """Ask the master for its wall clock."""
             response = self.call(Op.TIME)
