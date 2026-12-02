@@ -7,10 +7,11 @@ __pycache__/
 *.zip
 CLAUDE.md
 .env
+.env.*
+!.env.example
 
-# The downloaded benchmark instances ARE committed (~156 KB total), so a clone
+# The downloaded benchmark instances are committed, so a clone
 # gets byte-identical data without needing network access. That is deliberate:
 # searches in this harness are not reproducible, so the dataset is the only thing
 # that must be, and committing it removes any doubt.
 # Verified against benchmarks/data/MANIFEST.json by tests/test_datasets.py.
-.env.prod

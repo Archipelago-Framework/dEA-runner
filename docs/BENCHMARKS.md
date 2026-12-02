@@ -13,15 +13,15 @@ python -c "from benchmarks.registry import available_benchmarks as b; print(*b()
 
 ## Real instances
 
-14 files are committed under `benchmarks/data/`, with the source URL, size and
+The dataset files under `benchmarks/data/` have their source URL, size and
 SHA-256 of each recorded in `MANIFEST.json`.
 
 | Group | Files | Used by |
 | --- | --- | --- |
 | `tsp/` | TSPLIB eil51, berlin52, att48, kroA100 — with published optima | `GA_TSP_Berlin52.yaml`, `GA_TSP_KroA100.yaml` |
-| `knapsack/` | Pisinger uncorrelated / weakly / strongly / inverse-strongly correlated, n=100 and 200 | `GA_Knapsack.yaml` |
+| `knapsack/` | Pisinger uncorrelated, weakly correlated and strongly correlated, n=100 | `GA_Knapsack.yaml` |
 | `regression/` | UCI Yacht (308×6), UCI Airfoil (1503×5) | `GP_Yacht.yaml` |
-| `cec/` | CEC2017 shift vectors | `DE_Rastrigin.yaml` |
+| `cec/` | CEC2017 shift vector for function 3 | `DE_Rastrigin.yaml` |
 
 The instances are **committed to the repository**, so a clone has byte-identical
 data with no network access, and `run_start.datasets` records the SHA-256 of the
@@ -140,7 +140,6 @@ come from Pisinger's families, named by the family they belong to:
 | `uncorrelated` | v ~ U[1,R], independent of w | easiest — greedy density ordering is near-optimal |
 | `weakly_correlated` | v = w + U[−R/10, R/10] | realistic, moderate |
 | `strongly_correlated` | v = w + R/10 | hard — near-identical value density everywhere |
-| `inverse_strongly_correlated` | w = v + R/10 | hard, mirrored |
 
 The loader accepts the kplib layout only. kplib files carry no declared optimum,
 so `known_optimum` is `None` for every shipped instance and results are reported

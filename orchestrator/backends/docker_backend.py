@@ -13,7 +13,6 @@ __all__ = [
     "DockerBackend",
     "DockerUnavailable",
     "IslandSpec",
-    "IslandContainerStatus",
     "MASTER_CONTAINER_NAME_ENV",
 ]
 
@@ -30,15 +29,6 @@ class IslandSpec:
     config_json: str
     control_host: str
     control_port: int
-
-
-@dataclass
-class IslandContainerStatus:
-    """Whether one island's container is still running."""
-
-    island_id: int
-    node_id: str
-    running: bool
 
 
 class DockerUnavailable(RuntimeError):
@@ -69,7 +59,6 @@ class DockerBackend:
 
         self.settings = settings
         self.image = settings.island_image
-        self.run_id = run_id
         self.cpus = settings.island_cpus
         self.memory = settings.island_memory
         self.labels = {
@@ -79,9 +68,7 @@ class DockerBackend:
         }
 
         self._containers: dict[int, Any] = {}
-        self._node_ids: dict[int, str] = {}
-        self.network_name: str = f"archipelago-{run_id[-8:]}"
-        self.island_network: str = self.network_name
+        self.island_network = f"archipelago-{run_id[-8:]}"
         self._created_network: Any | None = None
         self.master_alias: str | None = None
         self._master_container: Any | None = None
@@ -112,13 +99,11 @@ class DockerBackend:
             # address the master uses.
             self._master_networks = sorted(master.attrs["NetworkSettings"]["Networks"])
             self._created_network = self.client.networks.create(
-                self.network_name, driver="bridge", labels=self.labels
+                self.island_network, driver="bridge", labels=self.labels
             )
-            self.island_network = self.network_name
             self._attach_master(master)
         else:
             self.island_network = "host"
-            self.network_name = "host"
 
     def _attach_master(self, container: Any) -> None:
         """Join the islands' network, so they can reach us by name."""
@@ -190,7 +175,6 @@ class DockerBackend:
         for network in self._master_networks:
             self.client.networks.get(network).connect(container)
         container.start()
-        self._node_ids[spec.island_id] = container_name
         return container_name
 
     def exit_report(self, island_id: int, tail: int = 40) -> dict[str, Any]:
@@ -210,20 +194,16 @@ class DockerBackend:
             return {"exit_code": None, "log_tail": f"could not read the container: {exc}"}
         return {"exit_code": exit_code, "log_tail": log_tail.strip()}
 
-    def statuses(self) -> dict[int, IslandContainerStatus]:
-        """Poll container states."""
-        result: dict[int, IslandContainerStatus] = {}
+    def running_islands(self) -> list[int]:
+        """Poll the island containers and return the IDs still running."""
+        result: list[int] = []
         for island_id, container in self._containers.items():
             try:
                 container.reload()
-                running = bool(container.attrs.get("State", {}).get("Running"))
+                if container.attrs.get("State", {}).get("Running"):
+                    result.append(island_id)
             except Exception:
-                running = False
-            result[island_id] = IslandContainerStatus(
-                island_id=island_id,
-                node_id=self._node_ids.get(island_id, ""),
-                running=running,
-            )
+                continue
         return result
 
     def signal_all(self, signal: str = "SIGTERM") -> None:

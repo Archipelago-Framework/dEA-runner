@@ -18,11 +18,22 @@ dependencies = [
     "uvicorn>=0.29",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0"]
+[dependency-groups]
+dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0", "pre-commit>=4.0", "ruff==0.17.6"]
+# The lockfile resolves these alongside the version constraints above.
+island = ["numpy", "pydantic", "PyYAML", "redis"]
 
 [tool.setuptools]
 packages = ["archipelago_logging", "algorithms", "benchmarks", "orchestrator", "orchestrator.backends", "service"]
+
+[tool.ruff.lint]
+select = ["E7", "E9", "F"]
+
+[tool.vulture]
+paths = ["algorithms", "archipelago_logging", "benchmarks", "orchestrator", "service", "tests", "vulture_whitelist.py"]
+min_confidence = 60
+ignore_decorators = ["@app.exception_handler", "@app.get", "@app.post", "@field_validator"]
+ignore_names = ["pytestmark"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

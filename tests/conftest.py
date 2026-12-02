@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 import time
@@ -21,7 +20,9 @@ from algorithms.base import IslandContext
 from benchmarks.registry import create_problem
 
 
-KNAPSACK_INSTANCE = {"instance_file": "benchmarks/data/knapsack/uncorrelated_n100_R1000.kp"}
+KNAPSACK_INSTANCE = {
+    "instance_file": "benchmarks/data/knapsack/uncorrelated_n100_R1000.kp"
+}
 TSP_INSTANCE = {"instance_file": "benchmarks/data/tsp/eil51.tsp"}
 
 TEST_ISLAND_IMAGE = "archipelago-island:pytest"
@@ -66,7 +67,10 @@ def logger(captured_lines: list[str]) -> EventLogger:
 @pytest.fixture
 def make_context(logger: EventLogger):
     """Factory building an :class:`IslandContext` for a named benchmark."""
-    def _make(benchmark: str, params: dict | None = None, seed: int = 7) -> IslandContext:
+
+    def _make(
+        benchmark: str, params: dict | None = None, seed: int = 7
+    ) -> IslandContext:
         problem = create_problem(benchmark, params or {})
         return IslandContext(
             island_id=0,
@@ -78,14 +82,6 @@ def make_context(logger: EventLogger):
         )
 
     return _make
-
-
-@pytest.fixture
-def run_dir(tmp_path: Path) -> Path:
-    directory = tmp_path / "runs"
-    directory.mkdir()
-    yield directory
-    shutil.rmtree(directory, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -100,7 +96,17 @@ def _build_image(repository_root: Path, dockerfile: str, tag: str) -> str:
     if problem is not None:
         pytest.skip(problem)
     build = subprocess.run(
-        ["docker", "build", "--network=host", "--quiet", "-f", dockerfile, "-t", tag, "."],
+        [
+            "docker",
+            "build",
+            "--network=host",
+            "--quiet",
+            "-f",
+            dockerfile,
+            "-t",
+            tag,
+            ".",
+        ],
         cwd=repository_root,
         capture_output=True,
         text=True,
@@ -173,16 +179,31 @@ class _BrokerPool:
     def _start(name: str) -> tuple[str, Broker]:
         container = subprocess.run(
             [
-                "docker", "run", "--detach", "--rm", "--label", "app=archipelago-test",
-                "--publish", "127.0.0.1::6379", BROKER_IMAGES[name],
-                "--maxmemory-policy", "noeviction", "--save", "", "--appendonly", "no",
+                "docker",
+                "run",
+                "--detach",
+                "--rm",
+                "--label",
+                "app=archipelago-test",
+                "--publish",
+                "127.0.0.1::6379",
+                BROKER_IMAGES[name],
+                "--maxmemory-policy",
+                "noeviction",
+                "--save",
+                "",
+                "--appendonly",
+                "no",
             ],
             check=True,
             capture_output=True,
             text=True,
         ).stdout.strip()
         mapping = subprocess.run(
-            ["docker", "port", container, "6379/tcp"], check=True, capture_output=True, text=True
+            ["docker", "port", container, "6379/tcp"],
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout.splitlines()[0]
         port = int(mapping.rsplit(":", 1)[1])
         broker = Broker(name, f"redis://127.0.0.1:{port}/0", port)
@@ -194,7 +215,9 @@ class _BrokerPool:
                 return container, broker
             except Exception:
                 if time.monotonic() > deadline:
-                    subprocess.run(["docker", "rm", "--force", container], capture_output=True)
+                    subprocess.run(
+                        ["docker", "rm", "--force", container], capture_output=True
+                    )
                     raise
                 time.sleep(0.1)
 

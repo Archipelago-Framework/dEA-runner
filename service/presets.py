@@ -26,7 +26,7 @@ PRESETS_DIR = Path(__file__).resolve().parents[1] / "config"
 OVERRIDES: dict[str, dict[str, Any]] = {
     "num_islands": {"type": "int", "min": 4, "max": 6},
     # The maximum is a memory bound, on the backend's side: at 500,000 one worker needed ~3.8 GB to
-    # cluster a run and two concurrent runs nearly filled its 2 GB Redis (docs/MEMORY_MEASUREMENTS.md).
+    # cluster a run and two concurrent runs nearly filled its 2 GB Redis.
     "evaluation_budget": {"type": "int", "min": 1000, "max": 250_000},
     "target_generations": {"type": "int", "min": 2},
     "termination.stagnation_generations": {"type": "int", "min": 0},

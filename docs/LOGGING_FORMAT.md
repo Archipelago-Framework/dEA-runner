@@ -5,9 +5,8 @@ format.
 
 These records are the only interface between the Runner (orchestrator, algorithms, benchmarks) and
 everything downstream: clustering, STN construction, migration edges, MMD. Nothing in the Runner
-imports downstream code, and downstream code should read nothing but these records. The field
-reference (§3) and the worked examples (§4) are generated from the code by
-`scripts/generate_logging_docs.py`; `tests/test_docs_are_current.py` fails if they drift.
+imports downstream code, and downstream code should read nothing but these records. The models
+in `archipelago_logging/events.py` define the field reference in §3. Tests validate the examples in §4.
 
 ---
 
@@ -113,7 +112,6 @@ emit a new label. Treat an unknown value as its general category, not as an erro
 
 ## 3. Field reference
 
-<!-- BEGIN GENERATED FIELD REFERENCE -->
 ### The envelope
 
 Present on **every** record, in this order.
@@ -325,15 +323,13 @@ Free-form Runner diagnostics kept in-band with the run.
 | `message` | `string` | yes | — |
 | `context` | `object` | no | — |
 
-<!-- END GENERATED FIELD REFERENCE -->
 
 ---
 
 ## 4. Worked examples
 
-Emitted by a real run of `scripts/generate_logging_docs.py`; long fields are elided where marked.
+These records came from a completed run. Long fields are elided where marked.
 
-<!-- BEGIN GENERATED EXAMPLES -->
 
 #### `run_start`
 
@@ -733,7 +729,6 @@ Two real records: an initial individual, which has no parents, and a later one.
 }
 ```
 
-<!-- END GENERATED EXAMPLES -->
 
 ---
 
@@ -883,7 +878,7 @@ population = budget_per_island / ((target_generations + 1) × offspring_multipli
 
 So a run lands at or below its budget; `run_end.total_evaluations` is exact. In Redis a stream
 takes 0.74–1.3 KB per evaluation depending on the preset (about 325 MB for the heaviest at the
-250,000 cap); see [`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md). A slow Redis makes a run
+250,000 cap). A slow Redis makes a run
 slower, never incomplete, and that waiting does distort the islands' relative timing;
 `island_end.control_channel.broker` counts the errors an island's writer retried past.
 
@@ -910,8 +905,7 @@ in `island_start.island_seed`.
   back-dated field. The split makes latency and generational drift (which can be negative)
   measurable.
 * **No `device_metrics`.** Telemetry interleaved into the search record complicated every
-  consumer. Host provenance is in `run_start.host`. Whether telemetry returns is open
-  (`HANDOFF.md` §8).
+  consumer. Host provenance is in `run_start.host`.
 * **Added:** `seq` and `t_mono_ns` (reliable ordering and durations), `island_end` (so a finished
   island is distinguishable from a truncated log) and `diagnostic` (operational messages in the
   same ordered stream; analysis ignores them).
@@ -931,6 +925,4 @@ in `island_start.island_seed`.
 * Code: `archipelago_logging/` (`events.py` models, `genome.py` signatures and codecs, `logger.py`
   emission, `sinks.py`, `reader.py` parsing, validation and migration joins);
   `orchestrator/redis_stream.py` (the writer, `read_stream`).
-* Regenerate §3: `python scripts/generate_logging_docs.py --fields-only`. §3 and §4 from a real run:
-  `--image <island image> --broker-url <redis url>`.
 * Validate a run: `validate_log(read_stream(url, stream_key(run_id)))`.

@@ -1,10 +1,8 @@
 # Deploying the Runner
 
-The Runner is deployed as one container (`docker-compose.prod.yml`) on a Docker host. For every
+The Runner is deployed as one container (`docker-compose.yml`) on a Docker host. For every
 run it starts a master container, and the master one container per island, through the host's
-Docker socket. Redis is the Archipelago Backend's. Where the Runner and Redis will run is not yet
-decided (`docs/HANDOFF.md` §8); this guide holds for any of the arrangements README "Production"
-lists.
+Docker socket. The Runner connects to Redis managed by the Archipelago Backend.
 
 ---
 
@@ -13,16 +11,15 @@ lists.
 | | |
 | --- | --- |
 | Docker | Engine and the Compose plugin (tested with Engine 29.8 and Compose 5.5). The Runner mounts the socket at `/var/run/docker.sock`. |
-| Images | `archipelago-runner` (225 MB) and `archipelago-island` (215 MB), built on the host by `up --build`. Nothing is pulled from a registry. |
+| Images | `archipelago-runner` and `archipelago-island`, built on the host by `up --build` using Python base images and dependencies pinned in `uv.lock`. |
 | CPU | One core per island keeps an island at full speed: two runs of 5–6 islands use 10–12. Fewer cores only make runs slower. `ISLAND_CPUS` (1.0) caps each island. |
-| Memory | About 0.3 GB per running run on the Runner's side (an island uses ~45–50 MB, a master ~50 MB, the service ~75 MB); `ISLAND_MEMORY` (2 GB) is a cap per island, not a reservation. The whole platform's needs, backend included, are in [`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md) §3. |
-| Network | The Runner reaches Redis (README "Reaching Redis"); the backend reaches the Runner's port, bound to `RUNNER_BIND`. |
+| Memory | About 0.3 GB per running run on the Runner's side. `ISLAND_MEMORY` (2 GB) caps each island. |
+| Network | The Runner reaches Redis at `REDIS_URL`. The backend reaches the Runner's port at `RUNNER_BIND`. |
 
 **Redis** (the backend's) must have `maxmemory-policy noeviction`, no `MAXLEN` on the streams, a
-password, and about 0.8 GB free for runner streams: two concurrent runs at the 250,000-evaluation
-cap hold ~650 MB. Measured at the old cap of 500,000: 1.3 GB for the streams, and with the
-backend's workers reading without `COUNT` Redis peaked at 1.81 GB of its 2 GB `maxmemory` ([`MEMORY_MEASUREMENTS.md`](MEMORY_MEASUREMENTS.md) §3). The backend expires
-each stream once processed. A restricted ACL user needs `PING`, `XADD`, `XLEN`, `XRANGE`, `XREVRANGE`,
+password, and about 0.8 GB free for runner streams. Two concurrent runs at the 250,000-evaluation
+cap hold about 650 MB, plus memory for Redis clients. The backend expires each stream once
+processed. A restricted ACL user needs `PING`, `XADD`, `XLEN`, `XRANGE`, `XREVRANGE`,
 `CLIENT ID` and `CLIENT KILL`.
 
 ---
@@ -32,9 +29,18 @@ each stream once processed. A restricted ACL user needs `PING`, `XADD`, `XLEN`, 
 ```bash
 git clone git@github.com:FYP-Archipelago/baseline-dEA.git && cd baseline-dEA
 git checkout <the commit or tag to deploy>
-cp .env.prod.example .env.prod        # REDIS_URL, RUNNER_BIND; optional settings below them
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+cp .env.example .env        # REDIS_URL, RUNNER_BIND; optional settings below them
+docker compose up -d --build
 ```
+
+Compose reads `.env` automatically. With both projects on the same Linux host and the backend's
+Redis published on port 6379, the example uses the host's Docker bridge address for Redis and
+port 9000 for the Runner. Set the backend's `ARCHIPELAGO_RUNNER_URL` to
+`http://172.17.0.1:9000` if that is your bridge address. The backend's `GET /health` reports
+`"ready": true` once it can reach the Runner, Redis and PostgreSQL.
+
+For an alternative setup using Docker service names, see the
+[shared-network setup](RUNNING.md#with-the-archipelago-backend).
 
 Then check it, from a machine that can reach `RUNNER_BIND`:
 
@@ -42,23 +48,17 @@ Then check it, from a machine that can reach `RUNNER_BIND`:
 curl -s http://<RUNNER_BIND>:<RUNNER_PORT>/health    # {"status":"ok"}: up, and Redis answers
 ```
 
-And run one quick job end to end. The dummy backend needs this repository's Python dependencies
-(`pip install -e .`); it starts the run, follows it, and checks its stream in Redis:
-
-```bash
-python scripts/dummy_backend.py --runner-url http://<RUNNER_BIND>:<RUNNER_PORT> --redis-url "<REDIS_URL>" run DE_Sphere --set evaluation_budget=5000
-```
-
-It prints `finished` and `stream valid: …` and exits 0. Its stream stays in Redis until deleted;
-the Swagger UI at `/docs` lists every endpoint.
+Then submit a short run and poll its status until it reaches `finished`. The run's Redis stream
+should end with `run_end`. See [starting a run](RUNNING.md#starting-runs) and
+[reading its stream](RUNNING.md#reading-a-run).
 
 ---
 
 ## Operating it
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod ps
-docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f runner    # requests, queue errors
+docker compose ps
+docker compose logs -f runner    # requests, queue errors
 docker ps --filter label=app=archipelago                  # every master and island now running
 docker logs archipelago-<last 8 hex of the run id>-master # one run's master, while it runs
 ```
@@ -79,7 +79,7 @@ docker logs archipelago-<last 8 hex of the run id>-master # one run's master, wh
 
 ```bash
 git fetch && git checkout <new commit or tag>
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose up -d --build
 ```
 
 This rebuilds both images and replaces the Runner's container. Runs already running carry on, on
@@ -92,7 +92,7 @@ previous commit. The record format is not versioned: change it only in step with
 ## Stopping
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod down
+docker compose down
 ```
 
 This stops the Runner only. Running masters are independent containers: they finish their runs
@@ -111,7 +111,7 @@ the backend's `abort` then has to end each stream.
   that host that you would not trust it with.
 * **No authentication:** anyone who reaches the Runner's port can start and cancel runs. Bind it
   (`RUNNER_BIND`) to `127.0.0.1` or a private address; ufw does not filter ports Docker publishes.
-* **The Redis password** is in `.env.prod` (gitignored) and in the environment of the Runner, the
+* **The Redis password** is in `.env` (gitignored) and in the environment of the Runner, the
   masters and the islands, readable with `docker inspect` by anyone with Docker access. It never
   reaches a record: `run_start` carries the settings with it redacted.
 * **Islands run as an unprivileged user** (uid 1000) with no socket; the Runner and the masters run
@@ -121,11 +121,9 @@ the backend's `abort` then has to end each stream.
 
 ## Before going live
 
-- [ ] `.env.prod`: `REDIS_URL` with the backend's password; `RUNNER_BIND` a private address
+- [ ] `.env`: `REDIS_URL` with the backend's password; `RUNNER_BIND` a private address
 - [ ] Redis: `noeviction`, ~1.5 GB free, the ACL commands above if it uses a restricted user
 - [ ] From the Runner's host, Redis answers (`/health` is `ok`); from the backend's host, the
       Runner's port answers
-- [ ] A quick run end to end with the dummy backend: `finished`, stream valid
-- [ ] The backend has agreed the contract's open items (`cancelled`, the 503s, `run_end.error`, the
-      bounds), reads `run:{run_id}:runner_logs`, and its clustering module no longer requires
-      `schema_version` (the Runner's records carry none, so until then it refuses every run)
+- [ ] A short run reaches `finished` and its Redis stream ends with `run_end`
+- [ ] The backend's `GET /health` reports `"ready": true`

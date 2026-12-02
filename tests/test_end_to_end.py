@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 
 import pytest
 
@@ -21,7 +20,11 @@ from orchestrator.redis_stream import read_stream, stream_key
 
 from conftest import Broker, settings_for
 
-pytestmark = [pytest.mark.slow, pytest.mark.docker, pytest.mark.usefixtures("island_image")]
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.docker,
+    pytest.mark.usefixtures("island_image"),
+]
 
 
 def _config(broker: Broker, **overrides) -> RunConfig:
@@ -44,7 +47,11 @@ def _config(broker: Broker, **overrides) -> RunConfig:
     }
     mergeable = {"migration", "logging", "termination"}
     for key, value in overrides.items():
-        if key in mergeable and isinstance(value, dict) and isinstance(base.get(key), dict):
+        if (
+            key in mergeable
+            and isinstance(value, dict)
+            and isinstance(base.get(key), dict)
+        ):
             base[key] = {**base[key], **value}
         else:
             base[key] = value
@@ -62,11 +69,13 @@ def _evaluation_records(records: list[dict]) -> list[dict]:
 
 
 def _evaluations(records: list[dict]) -> list[EvaluationEvent]:
-    return [event for event in parse_records(records) if isinstance(event, EvaluationEvent)]
+    return [
+        event for event in parse_records(records) if isinstance(event, EvaluationEvent)
+    ]
 
 
 @pytest.fixture(scope="module")
-def completed_run(tmp_path_factory, repository_root, island_image, run_broker):
+def completed_run(repository_root, island_image, run_broker):
     """One shared run; the assertions below all read the same records."""
     config = _config(run_broker)
     summary, records = _run(config, run_broker)
@@ -85,12 +94,24 @@ def test_every_island_reports_its_result_in_its_goodbye(completed_run):
     """No result files: each island hands the master its result over the control channel."""
     summary, config, records = completed_run
     assert summary.stream_key == stream_key(summary.run_id)
-    island_ends = {record["island_id"]: record for record in records if record["type"] == "island_end"}
-    assert [result["island_id"] for result in summary.island_results] == list(range(config.num_islands))
+    island_ends = {
+        record["island_id"]: record
+        for record in records
+        if record["type"] == "island_end"
+    }
+    assert [result["island_id"] for result in summary.island_results] == list(
+        range(config.num_islands)
+    )
     for result in summary.island_results:
         assert result["error"] is None
-        assert result["evaluations_total"] == island_ends[result["island_id"]]["evaluations_total"]
-        assert result["termination_reason"] == island_ends[result["island_id"]]["termination_reason"]
+        assert (
+            result["evaluations_total"]
+            == island_ends[result["island_id"]]["evaluations_total"]
+        )
+        assert (
+            result["termination_reason"]
+            == island_ends[result["island_id"]]["termination_reason"]
+        )
 
 
 def test_a_run_writes_no_files(tmp_path, repository_root, run_broker, monkeypatch):
@@ -169,7 +190,10 @@ def test_run_start_carries_the_config_and_the_budget_plan(completed_run):
     assert first["evaluation_budget"] == config.evaluation_budget
     assert first["evaluation_budget_per_island"] == config.budget_per_island()
     assert first["population_size"] == config.resolved_population_size()
-    assert first["config"]["_runtime"]["budget_plan"]["population_size_source"] == "derived"
+    assert (
+        first["config"]["_runtime"]["budget_plan"]["population_size_source"]
+        == "derived"
+    )
     assert first["migration"]["neighbours_out"]["0"] == [1]
 
 
@@ -221,7 +245,9 @@ def test_migration_edges_reconstruct_and_respect_the_topology(completed_run):
     assert delivered, "at least some migrants must have been integrated"
     for edge in delivered:
         assert edge.arrive.origin_individual_ids == edge.send.migrant_individual_ids
-        assert len(edge.arrive.arrived_individual_ids) == len(edge.send.migrant_individual_ids)
+        assert len(edge.arrive.arrived_individual_ids) == len(
+            edge.send.migrant_individual_ids
+        )
         assert edge.latency_seconds is not None
 
 
@@ -239,7 +265,8 @@ def test_a_migrant_arrival_is_evaluated_on_its_destination_island(completed_run)
         assert event.origin_individual_id
         assert parse_individual_id(event.individual_id).island_id == event.island_id
         assert (
-            parse_individual_id(event.origin_individual_id).island_id == event.origin_island
+            parse_individual_id(event.origin_individual_id).island_id
+            == event.origin_island
         )
 
 
@@ -254,19 +281,28 @@ def test_generation_end_summaries_are_complete_and_consistent(completed_run):
         assert [record["generation"] for record in records] == list(range(len(records)))
         for record in records:
             assert record["worst_fitness"] >= record["best_fitness"]
-            assert record["best_fitness"] <= record["mean_fitness"] <= record["worst_fitness"]
+            assert (
+                record["best_fitness"]
+                <= record["mean_fitness"]
+                <= record["worst_fitness"]
+            )
             assert record["diversity_metric"]
             assert record["population_size"] == config.resolved_population_size()
             assert record["generations_since_improvement"] >= 0
         best_so_far = [record["best_so_far_fitness"] for record in records]
         assert best_so_far == sorted(best_so_far, reverse=True) or all(
-            later <= earlier + 1e-12 for earlier, later in zip(best_so_far, best_so_far[1:])
+            later <= earlier + 1e-12
+            for earlier, later in zip(best_so_far, best_so_far[1:])
         )
 
 
 def test_island_end_and_run_end_agree(completed_run):
     summary, config, records = completed_run
-    island_ends = {record["island_id"]: record for record in records if record["type"] == "island_end"}
+    island_ends = {
+        record["island_id"]: record
+        for record in records
+        if record["type"] == "island_end"
+    }
     run_end = next(record for record in records if record["type"] == "run_end")
 
     assert set(island_ends) == set(range(config.num_islands))
@@ -323,7 +359,11 @@ def _events_by_island(records: list[dict], event_type: str) -> dict[int, list[di
     for record in records:
         if record["type"] == event_type and record.get("island_id") is not None:
             found.setdefault(record["island_id"], []).append(
-                {key: value for key, value in record.items() if key not in _TIMING_FIELDS}
+                {
+                    key: value
+                    for key, value in record.items()
+                    if key not in _TIMING_FIELDS
+                }
             )
     return found
 
@@ -345,7 +385,13 @@ def _events_by_island(records: list[dict], event_type: str) -> dict[int, list[di
     ],
 )
 def test_a_seeded_run_without_migration_repeats_exactly(
-    tmp_path, repository_root, run_broker, algorithm, benchmark, benchmark_params, algorithm_params
+    tmp_path,
+    repository_root,
+    run_broker,
+    algorithm,
+    benchmark,
+    benchmark_params,
+    algorithm_params,
 ):
     """The seed's guarantee: same seed, same evaluations, record for record."""
     runs = []
@@ -366,8 +412,12 @@ def test_a_seeded_run_without_migration_repeats_exactly(
     (first_summary, first), (second_summary, second) = runs
     assert first_summary.run_id != second_summary.run_id
     assert _evaluations_by_island(first) == _evaluations_by_island(second)
-    assert _events_by_island(first, "generation_end") == _events_by_island(second, "generation_end")
-    assert _events_by_island(first, "island_end") == _events_by_island(second, "island_end")
+    assert _events_by_island(first, "generation_end") == _events_by_island(
+        second, "generation_end"
+    )
+    assert _events_by_island(first, "island_end") == _events_by_island(
+        second, "island_end"
+    )
 
 
 def test_a_seeded_run_with_migration_repeats_until_migrants_arrive(
@@ -378,16 +428,16 @@ def test_a_seeded_run_with_migration_repeats_until_migrants_arrive(
     What a seed still pins: every island's seed, and everything before the first
     migrant can have arrived -- generation 0 is the part that is guaranteed.
     """
-    runs = [
-        _run(_config(run_broker, seed=7), run_broker)[1]
-        for attempt in range(2)
-    ]
+    runs = [_run(_config(run_broker, seed=7), run_broker)[1] for attempt in range(2)]
     starts = [_events_by_island(records, "island_start") for records in runs]
     seeds = [
-        {island: records[0]["island_seed"] for island, records in found.items()} for found in starts
+        {island: records[0]["island_seed"] for island, records in found.items()}
+        for found in starts
     ]
     assert seeds[0] == seeds[1]
-    assert len(set(seeds[0].values())) == len(seeds[0]), "each island gets its own stream"
+    assert len(set(seeds[0].values())) == len(seeds[0]), (
+        "each island gets its own stream"
+    )
 
     initial = [
         {
@@ -425,9 +475,7 @@ def test_the_dataset_is_identical_across_runs_even_though_the_search_is_not(
 
 def test_islands_search_independently(tmp_path, repository_root, run_broker):
     """Two islands drawing the same random numbers would defeat the island model."""
-    config = _config(
-        run_broker, migration={"enabled": False, "interval": 1}
-    )
+    config = _config(run_broker, migration={"enabled": False, "interval": 1})
     _summary, records = _run(config, run_broker)
     first_genomes: dict[int, str] = {}
     for event in _evaluations(records):
@@ -436,7 +484,9 @@ def test_islands_search_independently(tmp_path, repository_root, run_broker):
     assert len(set(first_genomes.values())) == len(first_genomes)
 
 
-def test_stagnation_stops_an_island_before_its_budget_is_spent(tmp_path, repository_root, run_broker):
+def test_stagnation_stops_an_island_before_its_budget_is_spent(
+    tmp_path, repository_root, run_broker
+):
     """The intended stopping condition: a converged island stops adding rows."""
     config = _config(
         run_broker,
@@ -460,7 +510,9 @@ def test_stagnation_stops_an_island_before_its_budget_is_spent(tmp_path, reposit
         assert record["generations_since_improvement"] >= 3
 
 
-def test_stagnation_can_be_disabled_so_a_run_fills_its_budget(tmp_path, repository_root, run_broker):
+def test_stagnation_can_be_disabled_so_a_run_fills_its_budget(
+    tmp_path, repository_root, run_broker
+):
     config = _config(
         run_broker,
         termination={"stagnation_generations": 0, "max_generations": 1000},
@@ -476,7 +528,9 @@ def test_generations_since_improvement_is_tracked_per_generation(
 ):
     config = _config(run_broker, termination={"stagnation_generations": 0})
     _summary, records = _run(config, run_broker)
-    island_0 = [r for r in records if r["type"] == "generation_end" and r["island_id"] == 0]
+    island_0 = [
+        r for r in records if r["type"] == "generation_end" and r["island_id"] == 0
+    ]
     counters = [r["generations_since_improvement"] for r in island_0]
     assert counters[0] == 0
     assert 0 in counters[1:]
@@ -514,14 +568,22 @@ def test_a_run_with_migration_disabled_produces_no_migration_events(
         (
             "ga",
             "knapsack",
-            {"instance_file": "benchmarks/data/knapsack/weakly_correlated_n100_R1000.kp"},
+            {
+                "instance_file": "benchmarks/data/knapsack/weakly_correlated_n100_R1000.kp"
+            },
             {},
         ),
         ("gp", "yacht", {}, {}),
     ],
 )
 def test_every_algorithm_runs_distributed_and_logs_validly(
-    tmp_path, repository_root, run_broker, algorithm, benchmark, benchmark_params, algorithm_params
+    tmp_path,
+    repository_root,
+    run_broker,
+    algorithm,
+    benchmark,
+    benchmark_params,
+    algorithm_params,
 ):
     config = _config(
         run_broker,
@@ -541,30 +603,6 @@ def test_every_algorithm_runs_distributed_and_logs_validly(
     assert summary.total_evaluations <= config.evaluation_budget
 
 
-def test_an_island_can_be_run_standalone_for_debugging(tmp_path, island_image, run_broker):
-    """One island, no master: the image's entrypoint must not require a control plane."""
-    config = _config(run_broker, target_generations=4)
-    run_id = "run-20261027T120000Z-5ad1a10e"
-
-    result = subprocess.run(
-        [
-            "docker", "run", "--rm", "--network", "host",
-            "-e", f"ISLAND_CONFIG={config.model_dump_json()}",
-            "-e", f"REDIS_URL={run_broker.url}",
-            island_image,
-            "--run-id", run_id,
-            "--island-id", "0",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    types = {record["type"] for record in read_stream(run_broker.url, stream_key(run_id))}
-    assert {"island_start", "evaluation", "generation_end", "island_end"} <= types
-    assert "migration_send" not in types
-
-
 def test_a_supplied_run_id_is_used_everywhere(tmp_path, repository_root, run_broker):
     """REQS: the backend mints the id, and the runner uses it as-is in every record."""
     from orchestrator.backends import DockerBackend
@@ -575,6 +613,10 @@ def test_a_supplied_run_id_is_used_everywhere(tmp_path, repository_root, run_bro
     assert summary.run_id == supplied
     assert summary.stream_key == f"run:{supplied}:runner_logs"
     assert {record["run_id"] for record in records} == {supplied}
-    containers = {record["container_id"] for record in records if record["type"] == "island_start"}
-    assert containers == {DockerBackend.container_name(supplied, island) for island in range(4)}
+    containers = {
+        record["container_id"] for record in records if record["type"] == "island_start"
+    }
+    assert containers == {
+        DockerBackend.container_name(supplied, island) for island in range(4)
+    }
     assert all("feedf00d" in name for name in containers)

@@ -3,84 +3,58 @@
 The Runner is an HTTP service ([`API.md`](API.md)). Each run gets a master container and one
 container per island; every record goes to the Redis stream `run:<run id>:runner_logs`
 ([`LOGGING_FORMAT.md`](LOGGING_FORMAT.md)). Nothing is written to disk and nothing is downloaded:
-the benchmark instances are committed (`pytest tests/test_datasets.py` checks them against
-`benchmarks/data/MANIFEST.json`).
+the benchmark instances are committed. Run `uv run --locked pytest tests/test_datasets.py` to check
+them against `benchmarks/data/MANIFEST.json`.
 
-## The compose stack (development)
+## The Compose stack
 
 ```bash
-cp .env.example .env              # set REDIS_PASSWORD
+cp .env.example .env              # set REDIS_URL and RUNNER_BIND
 docker compose up -d --build
-docker compose logs -f dummy-worker
+docker compose logs -f runner
 ```
 
 | Service | What it does |
 | --- | --- |
-| `redis` | Redis 7, password from `.env`, `noeviction`, no persistence, on `127.0.0.1:${REDIS_HOST_PORT}` (6380) |
-| `runner` | The Runner service on `127.0.0.1:${RUNNER_HOST_PORT}` (8000), with the Docker socket mounted |
-| `dummy-worker` | Stands in for a Worker Pool worker: prints every record of every `run:*:runner_logs`, then a per-run summary |
+| `runner` | The Runner service at `RUNNER_BIND:RUNNER_PORT`, with the Docker socket mounted |
 | `island` | Build-only: makes `up --build` build `archipelago-island`. Exits at once |
 
-* **Stopping Redis deletes every stream** (no persistence): `stop`, `restart`, `down` and Ctrl+C on
-  an attached `up` all empty it. Start detached; Ctrl+C on `logs -f` stops only the logs.
 * The presets are baked into the image: after editing `config/`, `docker compose up -d --build`.
 * Builds pass `--network=host`, for builders without the host's resolver.
 
-**Production** is `docker-compose.prod.yml`: the Runner alone, against the backend's Redis
-([`DEPLOYMENT.md`](DEPLOYMENT.md); README "Production" for where Redis can be, and ufw).
+The Runner connects to the backend's Redis at `REDIS_URL`. See [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ## Starting runs
 
-[`scripts/dummy_backend.py`](../scripts/dummy_backend.py) stands in for the Archipelago Backend
-(this repository's Python dependencies only):
+You can submit a run directly to the Runner's API. Generate a fresh run ID for each submission.
 
 ```bash
-python scripts/dummy_backend.py presets
-python scripts/dummy_backend.py run DE_Sphere
-python scripts/dummy_backend.py run GA_TSP_Berlin52 --set evaluation_budget=50000 --set migration.topology=star
-python scripts/dummy_backend.py run DE_Rastrigin --set migration.enabled=false --set seed=7
-python scripts/dummy_backend.py run GA_TSP_KroA100 --no-wait
-python scripts/dummy_backend.py status <run id>
-python scripts/dummy_backend.py cancel <run id>
+run_id="run-$(date -u +%Y%m%dT%H%M%SZ)-$(openssl rand -hex 4)"
+curl -fsS http://172.17.0.1:9000/runs -H 'Content-Type: application/json' \
+  -d "{\"run_id\":\"$run_id\",\"preset\":\"DE_Sphere\",\"overrides\":{\"evaluation_budget\":5000}}"
+curl -fsS "http://172.17.0.1:9000/runs/$run_id"
 ```
 
-`run` mints a run id as the backend does, posts the run, polls every 2 s, and at the end checks the
-stream with `validate_log`. It exits 0 only for a finished run with a valid stream:
-
-```
-POST /runs {"run_id": "run-20261031T114053Z-f1f4dbb3", "preset": "DE_Sphere", "overrides": {}} -> 202 {... "state": "running", "error": null}
-17:10:53  run-20261031T114053Z-f1f4dbb3  running
-17:11:03  run-20261031T114053Z-f1f4dbb3  finished
-stream valid: run:run-20261031T114053Z-f1f4dbb3:runner_logs: 20,372 records, 19,950 evaluations, islands [0, 1, 2, 3, 4]
-```
-
-It finds the Runner and Redis through `.env`, or `--runner-url` / `$RUNNER_URL` and `--redis-url` /
-`$REDIS_URL`. Any HTTP client works too, with a hand-minted id:
-
-```bash
-curl -s -X POST localhost:8000/runs -H 'Content-Type: application/json' \
-  -d '{"run_id": "run-20261031T120000Z-1a2b3c4d", "preset": "DE_Sphere"}'
-```
-
-The Swagger UI at <http://127.0.0.1:8000/docs> sends real requests (its script comes from a CDN;
+The Swagger UI at <http://172.17.0.1:9000/docs> sends real requests (its script comes from a CDN;
 `/openapi.json` does not need one).
 
-### With the real Archipelago Backend
+### With the Archipelago Backend
+
+The same-host setup in [the deployment guide](DEPLOYMENT.md) uses the host's Docker bridge address.
+If you prefer Docker service names, attach the Runner to the backend's Compose network.
 
 The backend's own `compose.yaml` starts its API, workers, PostgreSQL and Redis. Put the Runner on
-that compose network (uncomment the `backend` network in `docker-compose.prod.yml`, named
-`<backend project>_default`; or put the same lines in an override file passed with a second `-f`),
-then point each at the other:
+that Compose network by uncommenting the `backend` network configuration in
+`docker-compose.yml` and setting its name to `<backend project>_default`.
+Then point each at the other:
 
 ```bash
-# .env.prod:        REDIS_URL=redis://:<the backend's REDIS_PASSWORD>@redis:6379/0
+# .env:        REDIS_URL=redis://:<the backend's REDIS_PASSWORD>@redis:6379/0
 # the backend's env: ARCHIPELAGO_RUNNER_URL=http://runner:8000
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose up -d --build
 ```
 
-Runs then start through the backend's `POST /runs` (`{preset, overrides, stream, clustering}`), and
-its `GET /runs/{id}/events` streams progress. The end-to-end test of 2026-11-01, and what it found,
-is in `docs/HANDOFF.md` §9.
+The backend's `POST /runs` starts runs and its `GET /runs/{id}/events` streams progress.
 
 ## Reading a run
 
@@ -89,17 +63,25 @@ import pandas as pd
 from orchestrator.redis_stream import read_stream, stream_key
 from archipelago_logging import join_migration_edges, parse_records, validate_log
 
-URL = "redis://:<password>@127.0.0.1:6380/0"
+URL = "redis://:<password>@redis-host:6379/0"
 records = list(read_stream(URL, stream_key("<run id>")))
 print(validate_log(records))
 
 frame = pd.DataFrame([r for r in records if r["type"] == "evaluation"])
-frame.groupby("island_id").fitness.min()               # best per island
-frame.groupby("genome_hash").size().sort_values()      # STN node occupancy
-frame[frame.operator == "migration_arrival"]           # migrants, with origin_island
+frame.groupby("island_id").fitness.min()  # best per island
+frame.groupby("genome_hash").size().sort_values()  # STN node occupancy
+frame[frame.operator == "migration_arrival"]  # migrants, with origin_island
 
-undelivered = [e.migration_id for e in join_migration_edges(parse_records(records)) if not e.delivered]
-ends = {r["island_id"]: r["termination_reason"] for r in records if r["type"] == "island_end"}
+undelivered = [
+    e.migration_id
+    for e in join_migration_edges(parse_records(records))
+    if not e.delivered
+]
+ends = {
+    r["island_id"]: r["termination_reason"]
+    for r in records
+    if r["type"] == "island_end"
+}
 ```
 
 `run_start.config` holds the full resolved configuration (the settings under `_runtime`, password
@@ -132,25 +114,19 @@ are lost (404). [`API.md`](API.md), "Restarts".
 
 ## Experiment sweeps
 
-```bash
-for i in $(seq 1 30); do python scripts/dummy_backend.py run DE_Rastrigin; done           # 30 independent samples
-for i in $(seq 1 30); do python scripts/dummy_backend.py run DE_Rastrigin --set seed=$i; done  # the same 30 every time
-```
-
-Without a seed every run draws fresh entropy. With one, the loop repeats exactly with migration off,
-and with identical per-island random streams with it on. The problem is pinned either way
-(`run_start.datasets`). Every arm of an override sweep is sized by the same budget; anything else
-(an algorithm parameter, another instance) is a new preset in `config/`.
+Use a fresh run ID for each request and keep `evaluation_budget` fixed across runs. Each run draws
+fresh entropy by default. To repeat a sweep, reuse the same `seed` overrides. With migration off,
+each seeded run repeats exactly. With migration on, the per-island random streams repeat. The
+dataset is pinned in `run_start.datasets`. To change an algorithm parameter or dataset, add a
+preset in `config/`.
 
 ## The service on the host
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e '.[dev]'
+uv sync --locked --no-dev
 docker build --network=host -f docker/Dockerfile.island -t archipelago-island:latest .
 docker build --network=host -f docker/Dockerfile.runner -t archipelago-runner:latest .
-docker compose up -d redis
-REDIS_URL=redis://:<password>@127.0.0.1:6380/0 python -m service      # port 8000
+REDIS_URL='redis://:<password>@redis-host:6379/0' uv run --locked --no-dev python -m service  # port 8000
 ```
 
 Masters still run in containers from `archipelago-runner`, so rebuild both images after changing
@@ -185,29 +161,15 @@ host, masters and islands use the host's network. (Bridged islands reaching the 
 The socket gives the service and the masters root on the host, and the Redis URL with its password
 is in the containers' environment: both deliberate ([`DEPLOYMENT.md`](DEPLOYMENT.md), "Security").
 
-## Debugging one island
-
-The island image runs one island alone (no master, so no migration):
-
-```bash
-docker run --rm --network host \
-  -e REDIS_URL=redis://:<password>@127.0.0.1:6380/0 \
-  -e ISLAND_CONFIG="$(python -c 'from service.presets import load_presets; print(load_presets()["DE_Sphere"].build("run-20261031T120000Z-0000dbg1", {}).model_dump_json())')" \
-  archipelago-island:latest --run-id run-20261031T120000Z-0000dbg1 --island-id 0
-```
-
-Its records go to `run:run-20261031T120000Z-0000dbg1:runner_logs` without a `run_start`, so read
-them with `read_stream` (`validate_log` would refuse them). It exits 1 if the island failed.
-
 ## Tests
 
 ```bash
-pytest                                  # everything, ~6 min, needs Docker
-pytest -m "not docker"                  # no daemon, ~15 s
-pytest tests/test_service_requests.py   # the API up to starting a run
-pytest tests/test_service_runs.py       # the API end to end: queue, cancel, restart, time limit
-pytest tests/test_stream_contract.py    # whole runs: order, the run_end barrier, stalls, a full Redis
-pytest tests/test_redis_stream.py       # the writer and reader, against Redis 7 and Valkey 8
+uv run --locked pytest                                  # everything, ~6 min, needs Docker
+uv run --locked pytest -m "not docker"                  # no daemon, ~15 s
+uv run --locked pytest tests/test_service_requests.py   # the API up to starting a run
+uv run --locked pytest tests/test_service_runs.py       # the API end to end: queue, cancel, restart, time limit
+uv run --locked pytest tests/test_stream_contract.py    # whole runs: order, the run_end barrier, stalls, a full Redis
+uv run --locked pytest tests/test_redis_stream.py       # the writer and reader, against Redis 7 and Valkey 8
 ```
 
 The suite builds its own `archipelago-island:pytest` and `archipelago-runner:pytest` once per session
@@ -218,8 +180,8 @@ containers on random ports. Without a daemon, Docker tests skip with the reason.
 
 | Message | Cause and fix |
 | --- | --- |
-| `set REDIS_PASSWORD in .env` | No `.env` or no password: `cp .env.example .env` |
-| `Bind for 127.0.0.1:8000 failed: port is already allocated` | Set `RUNNER_HOST_PORT` / `REDIS_HOST_PORT` in `.env` |
+| `set REDIS_URL in .env` or `set RUNNER_BIND in .env` | Copy `.env.example` to `.env` and fill in both settings |
+| `Bind for 172.17.0.1:9000 failed: port is already allocated` | Set a free `RUNNER_PORT` in `.env` |
 | `GET /runs/<id>` 404 for a run that was running | It was still queued when the Runner restarted, or Redis restarted and took its stream |
 | 409 `run:… already holds N entries, but this Runner has no record of the run` | The run id was used before; mint a new one |
 | `island image 'archipelago-island:latest' not found` / `could not start the run's master container: … 404` | The Runner never builds images: `docker compose up -d --build` |
@@ -229,7 +191,7 @@ containers on random ports. Without a daemon, Docker tests skip with the reason.
 | A run finishes at 40 % of its budget | The islands stagnated, the intended stop |
 | `is not an orthogonal matrix … so it is not a rotation` | A bad CEC rotation file; see `benchmarks/data/README.md` |
 | `failed` with every island failed | Its `error` says why each failed; a silent island has its own diagnostic with `log_tail` |
-| `cannot reach Redis within 10 s` | Use the address the service's container reaches Redis at (masters and islands join its networks). A Redis installed on the host must listen on `172.17.0.1` and ufw must allow Docker's networks (README "ufw") |
+| `cannot reach Redis within 10 s` | Set `REDIS_URL` to an address reachable from the Runner's container. Masters and islands join its networks |
 | `no island ever connected to the master` | The control address is unreachable from the islands; with the service on the host, a firewall on loopback |
 | `islands [N] did not say goodbye within 20 s of being asked to stop` | Slow generations or a hang; raise `BYE_TIMEOUT_SECONDS` |
 | `no record reached Redis stream … for 120 s` | Redis unavailable or full (`OutOfMemoryError`) for `BROKER_STALL_SECONDS`; records are never dropped, so the run fails |

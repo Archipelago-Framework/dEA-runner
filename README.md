@@ -8,27 +8,18 @@ appending every evaluation, migration and summary record, live, to the Redis str
 
 ## Quick start
 
-Everything runs in Docker: Redis, the Runner, and the containers each run starts. All you need
-is a Docker daemon; the benchmark instances are committed to the repository, so nothing is
-downloaded.
+The default Compose stack runs the dEA Runner against the Archipelago Backend's Redis. It builds
+the Runner and island images. See [deployment and networking](docs/DEPLOYMENT.md) for Redis access.
 
 ```bash
-cp .env.example .env                  # set REDIS_PASSWORD
+cp .env.example .env                  # set REDIS_URL and RUNNER_BIND
 docker compose up -d --build
-docker compose logs -f dummy-worker   # the records as the Worker Pool sees them
+curl -fsS http://172.17.0.1:9000/health  # with the example bind address and port
+docker compose logs -f runner
 ```
 
-That starts Redis (password from `.env`, `noeviction`), the Runner on `127.0.0.1:8000`, and a
-dummy worker that prints every record as it lands. Then start runs as the backend would. The
-dummy backend mints a run id, starts the run, follows it to the end and checks its stream:
-
-```bash
-python scripts/dummy_backend.py presets
-python scripts/dummy_backend.py run DE_Sphere
-python scripts/dummy_backend.py run GA_TSP_KroA100 --set evaluation_budget=250000 --set seed=7
-python scripts/dummy_backend.py cancel <run id>
-docker compose down                   # removes Redis, and every stream with it
-```
+Optional Runner settings such as `MAX_CONCURRENT_RUNS` and `RUN_TIME_LIMIT_SECONDS` go in
+[the same `.env` file](docs/CONFIGURATION.md). Stop the Runner with `docker compose down`.
 
 The API (all JSON; every error is `{"error": "<readable message>"}`):
 
@@ -40,28 +31,23 @@ The API (all JSON; every error is `{"error": "<readable message>"}`):
 | `POST /runs/{run_id}/cancel` | Cancels it; a running run winds down and its stream still ends with `run_end` | 202 · 200 · 404 · 503 |
 | `GET /health` | Whether the Runner can reach Redis | 200 · 503 |
 
-The Swagger UI at `http://127.0.0.1:8000/docs` documents every endpoint, status and body, and can
+The Swagger UI at `http://172.17.0.1:9000/docs` documents every endpoint, status and body, and can
 send requests; the OpenAPI document is `/openapi.json`.
 
-**Stopping Redis deletes every stream.** It keeps everything in memory, so `docker compose
-stop`, `restart` and `down`, and Ctrl+C on an attached `docker compose up`, all empty it.
-
 [`docs/RUNNING.md`](docs/RUNNING.md) covers the rest: the API in detail, reading a run, running
-the service on the host, debugging one island, and troubleshooting.
+the service on the host, and troubleshooting.
 
-## Production
+## Development hooks
 
-[`docker-compose.prod.yml`](docker-compose.prod.yml) runs the Runner alone: no Redis (the
-backend's is used) and no dummy worker. It also builds the island image, restarts the Runner unless
-stopped, and caps its logs at 5 × 10 MB.
+Use uv to set up the development environment from `uv.lock`.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
-cp .env.prod.example .env.prod        # set REDIS_URL and RUNNER_BIND; .env.prod is gitignored
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-curl -s http://127.0.0.1:8000/health  # {"status":"ok"} once it reaches Redis
-docker compose -f docker-compose.prod.yml --env-file .env.prod down
+uv sync --locked
+uv run --locked pre-commit install --install-hooks
 ```
 
-Other settings (`MAX_CONCURRENT_RUNS`, `RUN_TIME_LIMIT_SECONDS`, …) go in `.env.prod` too; see
-[`docs/CONFIGURATION.md`](docs/CONFIGURATION.md). Don't run this and the development stack on one
-Docker daemon: each Runner would adopt the other's runs.
+Ruff formats staged Python files. If it makes changes, review and stage them before retrying the
+commit. Vulture scans the Runner packages and tests together on every commit so it can find code
+that loses its last reference. Run both hooks across the checkout with
+`uv run --locked pre-commit run --all-files`.

@@ -11,16 +11,19 @@
 # (Docker-outside-of-Docker). That grants them effective root on the host, a trade made
 # knowingly; nothing else about a run is shared through the filesystem. Configuration is the
 # environment: see orchestrator/settings.py.
+FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONPATH=/archipelago
+    PYTHONPATH=/archipelago \
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /archipelago
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --locked --no-dev --no-install-project --no-cache
 
 COPY archipelago_logging/ ./archipelago_logging/
 COPY algorithms/ ./algorithms/

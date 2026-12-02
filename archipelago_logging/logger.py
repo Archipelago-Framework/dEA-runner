@@ -49,7 +49,6 @@ class EventLogger:
         self._eval_index = 0
         self._counts: dict[str, int] = {}
 
-
     @property
     def seq(self) -> int:
         """Number of records emitted so far by this logger."""
@@ -76,9 +75,8 @@ class EventLogger:
     def __enter__(self) -> "EventLogger":
         return self
 
-    def __exit__(self, *exc_info: object) -> None:
+    def __exit__(self, *_exc_info: object) -> None:
         self.close()
-
 
     def emit(self, model: type[BaseEvent], **fields: Any) -> BaseEvent:
         """Build, stamp and write one event of type ``model``."""
@@ -101,7 +99,6 @@ class EventLogger:
 
         return event
 
-
     def run_start(self, **fields: Any) -> RunStartEvent:
         """Emit the run's first record."""
         return self.emit(RunStartEvent, **fields)
@@ -117,7 +114,6 @@ class EventLogger:
     def run_end(self, **fields: Any) -> RunEndEvent:
         """Emit the run's last record."""
         return self.emit(RunEndEvent, **fields)
-
 
     def evaluation(
         self,
@@ -155,7 +151,6 @@ class EventLogger:
         """Emit one generation's summary."""
         return self.emit(GenerationEndEvent, **fields)
 
-
     def migration_send(self, **fields: Any) -> MigrationSendEvent:
         """Emit the dispatch half of a migration."""
         return self.emit(MigrationSendEvent, **fields)
@@ -164,7 +159,6 @@ class EventLogger:
         """Emit the arrival half of a migration."""
         return self.emit(MigrationArriveEvent, **fields)
 
-
     def diagnostic(
         self,
         message: str,
@@ -172,6 +166,4 @@ class EventLogger:
         **context: Any,
     ) -> DiagnosticEvent:
         """Emit a free-form Runner note, in band with the run."""
-        return self.emit(
-            DiagnosticEvent, message=message, level=level, context=context
-        )
+        return self.emit(DiagnosticEvent, message=message, level=level, context=context)

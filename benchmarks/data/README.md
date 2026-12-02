@@ -54,9 +54,6 @@ and is rejected with a clear message.
 | `uncorrelated_n100_R1000.kp` | 100 | uncorrelated — easiest |
 | `weakly_correlated_n100_R1000.kp` | 100 | weakly correlated |
 | `strongly_correlated_n100_R1000.kp` | 100 | strongly correlated — hard |
-| `inverse_strongly_correlated_n100_R1000.kp` | 100 | inverse strongly correlated |
-| `uncorrelated_n200_R1000.kp` | 200 | uncorrelated |
-| `strongly_correlated_n200_R1000.kp` | 200 | strongly correlated |
 
 ```yaml
 benchmark: knapsack
@@ -107,7 +104,6 @@ Self-Noise).
 
 | File | Contents |
 | --- | --- |
-| `shift_data_1.txt` | shift vector, function 1, 100 values |
 | `shift_data_3.txt` | shift vector, function 3, 100 values |
 
 ```yaml

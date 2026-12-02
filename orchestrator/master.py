@@ -128,7 +128,7 @@ class Master:
         self.logger: EventLogger | None = None
         self.server: ControlServer | None = None
         self.backend: DockerBackend | None = None
-        self._node_ids: dict[int, str] = {}
+        self._launched_islands: set[int] = set()
         self._run_started = False
         self._cancel_requested = threading.Event()
 
@@ -282,7 +282,7 @@ class Master:
                 control_port=actual_port,
             )
             node_id = self.backend.launch(spec)
-            self._node_ids[island_id] = node_id
+            self._launched_islands.add(island_id)
             self.logger.diagnostic(
                 "island container launched",
                 island_id=island_id,
@@ -315,11 +315,10 @@ class Master:
     def _islands_still_running(self) -> list[int]:
         """Islands that have neither said goodbye nor exited."""
         assert self.backend is not None and self.server is not None
-        statuses = self.backend.statuses()
         return [
             island_id
-            for island_id, status in statuses.items()
-            if status.running and not self.server.islands[island_id].finished
+            for island_id in self.backend.running_islands()
+            if not self.server.islands[island_id].finished
         ]
 
     def _wind_down(self) -> None:
@@ -356,7 +355,7 @@ class Master:
         """
         assert self.server is not None and self.backend is not None
         results: list[dict[str, Any]] = []
-        for island_id in sorted(self._node_ids):
+        for island_id in sorted(self._launched_islands):
             reported = self.server.islands[island_id].result
             if reported is not None:
                 results.append(reported)

@@ -98,9 +98,6 @@ def test_att48_uses_the_pseudo_euclidean_rule(repository_root):
         ("uncorrelated_n100_R1000.kp", 100),
         ("weakly_correlated_n100_R1000.kp", 100),
         ("strongly_correlated_n100_R1000.kp", 100),
-        ("inverse_strongly_correlated_n100_R1000.kp", 100),
-        ("uncorrelated_n200_R1000.kp", 200),
-        ("strongly_correlated_n200_R1000.kp", 200),
     ],
 )
 def test_real_knapsack_instances_parse(repository_root, name, items):
