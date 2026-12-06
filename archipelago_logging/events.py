@@ -405,6 +405,9 @@ class MigrationArriveEvent(IslandEvent):
     dest_island: int
     source_generation: int
     dest_generation: int
+    pre_migration_best_individual_id: str | None = Field(
+        default=None, description="Receiver's population leader immediately before this delivery."
+    )
     origin_individual_ids: list[str] = Field(description="Ids the migrants carried on the source island.")
     arrived_individual_ids: list[str] = Field(
         description="New ids minted on arrival. A migrant is a distinct individual at its destination -- it has its own evaluation record there -- so it gets its own id, and origin_individual_ids carries the cross-island...",

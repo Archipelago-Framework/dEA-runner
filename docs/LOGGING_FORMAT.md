@@ -252,6 +252,8 @@ Migrants left the source island. Emitted by the source island.
 
 Migrants were integrated into the destination island's population.
 
+The receipt can include the destination leader ID from immediately before this delivery. Earlier logs may omit it. Update strict log readers before reading receipts that include it.
+
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `migration_id` | `string` | yes | — |
@@ -259,6 +261,7 @@ Migrants were integrated into the destination island's population.
 | `dest_island` | `integer` | yes | — |
 | `source_generation` | `integer` | yes | — |
 | `dest_generation` | `integer` | yes | — |
+| `pre_migration_best_individual_id` | `string` | no | ID of the destination population leader immediately before this delivery. |
 | `origin_individual_ids` | `stringing[]` | yes | Ids the migrants carried on the source island. |
 | `arrived_individual_ids` | `stringing[]` | yes | New ids minted on arrival. A migrant is a distinct individual at its destination -- it has its own evaluation record there -- so it gets its own id, and origin_individual_ids carries the cross-island... |
 | `replaced_individual_ids` | `stringing[]` | no | Individuals evicted from the destination population to make room. Empty if the replacement policy grew the population instead. |
