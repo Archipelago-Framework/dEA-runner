@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, NonNegativeInt, TypeAdapter, field_validator
 
 
 __all__ = [
@@ -307,6 +307,10 @@ class EvaluationEvent(IslandEvent):
         description="Genome body, present on every row; interpretation depends on genome_repr_mode."
     )
     genome_repr_mode: str = Field(description="'compact' | 'full'. See archipelago_logging.genome.")
+    gp_exact_constants: list[tuple[NonNegativeInt, FiniteFloat]] | None = Field(
+        default=None,
+        description="GP only. Exact values for constants rounded in genome_repr, indexed by zero-based constant occurrence in the prefix tree.",
+    )
 
     @field_validator("genome_repr")
     @classmethod

@@ -100,6 +100,7 @@ class IslandContext:
         self.best_individual: Individual | None = None
 
         self.genome_for_log: Callable[[Individual], Any] = lambda ind: ind.genome
+        self.gp_exact_constants: Callable[[Individual], list[tuple[int, float]] | None] | None = None
 
 
     def evaluate(self, individual: Individual) -> Individual:
@@ -144,6 +145,7 @@ class IslandContext:
             origin_island=individual.origin_island,
             origin_individual_id=individual.origin_individual_id,
             is_island_best=True if improved else None,
+            gp_exact_constants=self.gp_exact_constants(individual) if self.gp_exact_constants else None,
         )
 
         return individual
