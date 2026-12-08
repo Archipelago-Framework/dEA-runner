@@ -11,7 +11,7 @@ from orchestrator.config import RunConfig
 from orchestrator.master import Master
 from orchestrator.redis_stream import read_stream, stream_key
 
-from conftest import Broker, settings_for
+from conftest import Broker, create_stream, settings_for
 
 pytestmark = [pytest.mark.slow, pytest.mark.docker]
 
@@ -37,6 +37,7 @@ def test_a_wall_clock_limit_stops_the_run_cleanly(tmp_path, repository_root, isl
     config = _config(run_broker, termination={"stagnation_generations": 0, "max_generations": 100000})
     settings = settings_for(run_broker, run_time_limit_seconds=8.0)
     started = time.monotonic()
+    create_stream(settings.redis_url, config.run_id)
     summary = Master(config, settings).run()
     elapsed = time.monotonic() - started
 
@@ -60,6 +61,7 @@ def test_an_island_that_raises_reports_the_error_rather_than_vanishing(
 
     config = _config(run_broker)
     run_id = "run-20261027T120000Z-e1404e40"
+    create_stream(run_broker.url, run_id)
     runner = island_runner.IslandRunner(config, settings_for(run_broker), 0, run_id)
 
     def explode(_population):
@@ -107,6 +109,7 @@ def test_an_island_that_dies_before_reporting_is_explained_by_its_container_log(
     """No goodbye means no result; the container's last output says what happened."""
     _launch_island_0_with(monkeypatch, config=lambda _json: "this is not a config")
     config = _config(run_broker, evaluation_budget=2000, target_generations=10)
+    create_stream(run_broker.url, config.run_id)
     summary = Master(config, settings_for(run_broker)).run()
 
     assert summary.termination_reason == "error"
@@ -137,6 +140,7 @@ def test_an_island_that_cannot_reach_redis_says_so_over_the_control_channel(
         },
     )
     config = _config(run_broker, evaluation_budget=2000, target_generations=10)
+    create_stream(run_broker.url, config.run_id)
     summary = Master(config, settings_for(run_broker)).run()
 
     failed = summary.island_results[0]
@@ -150,6 +154,7 @@ def _run_in_background(config, settings):
     """Start a run on a thread; returns the thread and a dict that will hold its outcome."""
     import threading
 
+    create_stream(settings.redis_url, config.run_id)
     outcome: dict = {}
 
     def target():
@@ -212,6 +217,7 @@ def test_an_island_that_never_says_goodbye_is_killed_after_the_grace_period(
     config = _config(run_broker, termination={"stagnation_generations": 0, "max_generations": 100000})
     settings = settings_for(run_broker, run_time_limit_seconds=6.0, bye_timeout_seconds=3.0)
     started = time.monotonic()
+    create_stream(settings.redis_url, config.run_id)
     summary = Master(config, settings).run()
     assert time.monotonic() - started < 60
 

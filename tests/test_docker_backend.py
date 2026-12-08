@@ -10,7 +10,7 @@ from orchestrator.config import RunConfig
 from orchestrator.master import Master
 from orchestrator.redis_stream import read_stream, stream_key
 
-from conftest import TEST_ISLAND_IMAGE, settings_for
+from conftest import TEST_ISLAND_IMAGE, create_stream, settings_for
 
 pytestmark = [pytest.mark.slow, pytest.mark.docker, pytest.mark.usefixtures("island_image")]
 
@@ -36,6 +36,7 @@ def _config(**overrides) -> RunConfig:
 @pytest.fixture(scope="module")
 def docker_run(island_image, run_broker):
     config = _config()
+    create_stream(run_broker.url, config.run_id)
     summary = Master(config, settings_for(run_broker)).run()
     return summary, config, list(read_stream(run_broker.url, summary.stream_key))
 
