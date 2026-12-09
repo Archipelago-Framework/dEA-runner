@@ -106,6 +106,7 @@ class GeneticProgramming(Algorithm):
         self.elitism = max(0, int(elitism))
 
         super().__init__(ctx)
+        ctx.gp_exact_constants = self._exact_constants_for_log
         self.variables = list(ctx.problem.variable_names)
         self.params = {
             "function_set": function_set_name,
@@ -129,6 +130,16 @@ class GeneticProgramming(Algorithm):
     def genome_for_log(self, individual: Individual) -> Any:
         """The canonical prefix string: this tree's location signature."""
         return canonical(individual.genome.root)
+
+    @staticmethod
+    def _exact_constants_for_log(individual: Individual) -> list[tuple[int, float]] | None:
+        constants = (node for node in iter_nodes(individual.genome.root) if node.is_constant)
+        corrections = []
+        for index, node in enumerate(constants):
+            value = float(node.value)
+            if value != float(canonical(node)):
+                corrections.append((index, value))
+        return corrections or None
 
 
     def _random_terminal(self) -> Node:
