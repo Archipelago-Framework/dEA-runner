@@ -26,6 +26,17 @@ from .gp_tree import (
 
 __all__ = ["GeneticProgramming", "TreeIndividual"]
 
+DEFAULT_FUNCTION_SET = "koza"
+DEFAULT_MAX_DEPTH = 17
+
+
+def function_names(function_set: str | Sequence[str]) -> list[str]:
+    if isinstance(function_set, str):
+        if function_set not in FUNCTION_SETS:
+            raise ValueError(f"unknown function set {function_set!r}; available: {sorted(FUNCTION_SETS)}")
+        return list(FUNCTION_SETS[function_set])
+    return list(function_set)
+
 
 class TreeIndividual(Individual):
     """An individual whose genome is a :class:`~algorithms.gp_tree.Node` tree."""
@@ -54,10 +65,10 @@ class GeneticProgramming(Algorithm):
     def __init__(
         self,
         ctx: IslandContext,
-        function_set: str | Sequence[str] = "koza",
+        function_set: str | Sequence[str] = DEFAULT_FUNCTION_SET,
         min_init_depth: int = 2,
         max_init_depth: int = 6,
-        max_depth: int = 17,
+        max_depth: int = DEFAULT_MAX_DEPTH,
         tournament_size: int = 7,
         crossover_rate: float = 0.9,
         subtree_mutation_rate: float = 0.05,
@@ -69,16 +80,8 @@ class GeneticProgramming(Algorithm):
         parsimony_coefficient: float = 0.0,
         elitism: int = 1,
     ) -> None:
-        if isinstance(function_set, str):
-            if function_set not in FUNCTION_SETS:
-                raise ValueError(
-                    f"unknown function set {function_set!r}; available: {sorted(FUNCTION_SETS)}"
-                )
-            names = list(FUNCTION_SETS[function_set])
-            function_set_name = function_set
-        else:
-            names = list(function_set)
-            function_set_name = "custom"
+        names = function_names(function_set)
+        function_set_name = function_set if isinstance(function_set, str) else "custom"
         unknown = [name for name in names if name not in PRIMITIVES]
         if unknown:
             raise ValueError(f"unknown primitives {unknown}; available: {sorted(PRIMITIVES)}")

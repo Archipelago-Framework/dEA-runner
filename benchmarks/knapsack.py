@@ -124,6 +124,15 @@ class Knapsack(BinaryProblem):
             constraint_violation=excess,
         )
 
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "knapsack",
+            "values": self.instance.values.tolist(),
+            "weights": self.instance.weights.tolist(),
+            "capacity": self.instance.capacity,
+            "penalty": self.penalty,
+        }
+
     def describe(self) -> dict[str, Any]:
         """Instance facts recorded in island_start.benchmark_params."""
         return {

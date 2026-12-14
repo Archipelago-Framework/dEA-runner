@@ -165,7 +165,7 @@ class RunStartEvent(BaseEvent):
     max_generations: int = Field(description="Safety cap on generations.")
     backend: str = Field(description="Execution backend that launched the islands: 'docker'.")
     datasets: dict[str, Any] = Field(
-        description="Provenance of the benchmark instance actually used: name, source (file path or generator), and the SHA-256 of the instance file where there is one.",
+        description="Provenance of the benchmark instance actually used: name, source (file path or generator), the SHA-256 of the instance file where there is one, and the problem definition as `problem`.",
     )
     migration: dict[str, Any] = Field(
         description="Resolved migration policy: topology, interval, selection, replacement, number of migrants, and the resolved neighbour lists.",

@@ -92,6 +92,11 @@ class Problem(ABC):
         """The identity element for "best so far" accumulation."""
         return float("-inf") if self.maximising else float("inf")
 
+    # The problem as run_start.datasets.problem logs it: its type, the instance it evaluated and the scoring settings.
+    # None for a problem type the log format doesn't define.
+    def definition(self) -> dict[str, Any] | None:
+        return None
+
     def describe(self) -> dict[str, Any]:
         """JSON-serialisable description, logged in ``island_start.benchmark_params``."""
         return {

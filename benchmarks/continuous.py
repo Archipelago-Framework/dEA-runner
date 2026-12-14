@@ -34,6 +34,15 @@ class _AnalyticFunction(ContinuousProblem):
     def _function(self, x: np.ndarray) -> float:
         raise NotImplementedError
 
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "function": self.name,
+            "lower": self.lower.tolist(),
+            "upper": self.upper.tolist(),
+            "parameters": {},
+        }
+
 
 class Sphere(_AnalyticFunction):
     r"""De Jong's F1: :math:`f(x) = \sum_{i=1}^{n} x_i^2`."""
@@ -82,6 +91,9 @@ class Ackley(_AnalyticFunction):
         term1 = -self.a * np.exp(-self.b * np.sqrt(np.sum(x * x) / n))
         term2 = -np.exp(np.sum(np.cos(self.c * x)) / n)
         return float(term1 + term2 + self.a + np.e)
+
+    def definition(self) -> dict[str, Any]:
+        return {**super().definition(), "parameters": {"a": self.a, "b": self.b, "c": self.c}}
 
 
 class Rosenbrock(_AnalyticFunction):
@@ -202,6 +214,7 @@ class ShiftedRotated(ContinuousProblem):
         )
         self.name = f"shifted_rotated_{key}" if rotation_file else f"shifted_{key}"
         self._base = base
+        self._shift_file, self._rotation_file = shift_file, rotation_file
 
         half_width = (self.upper - self.lower) / 2.0
 
@@ -237,6 +250,15 @@ class ShiftedRotated(ContinuousProblem):
         x = np.asarray(genome, dtype=float)
         value = float(self._base._function(self.rotation @ (x - self.shift)))
         return ProblemEvaluation(fitness=value)
+
+    # The base function over this domain; a shift or rotation from a file is logged only when there is one.
+    def definition(self) -> dict[str, Any]:
+        definition = {**self._base.definition(), "lower": self.lower.tolist(), "upper": self.upper.tolist()}
+        if self._shift_file:
+            definition["shift"] = self.shift.tolist()
+        if self._rotation_file:
+            definition["rotation"] = self.rotation.tolist()
+        return definition
 
     def describe(self) -> dict[str, Any]:
         """Instance facts recorded in island_start.benchmark_params."""

@@ -239,6 +239,9 @@ class TSP(PermutationProblem):
         length = float(np.sum(self._distances[tour, np.roll(tour, -1)]))
         return ProblemEvaluation(fitness=length)
 
+    def definition(self) -> dict[str, Any]:
+        return {"type": "tsp", "distances": self._distances.tolist()}
+
     def describe(self) -> dict[str, Any]:
         """Instance facts recorded in island_start.benchmark_params."""
         return {
