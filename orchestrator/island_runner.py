@@ -346,6 +346,8 @@ class IslandRunner:
             if not incoming:
                 continue
 
+            pick_best = max if self.problem.maximising else min
+            pre_migration_best = pick_best(population, key=lambda individual: individual.fitness, default=None)
             incoming = self.ctx.evaluate_all(incoming)
 
             victims = choose_replacements(
@@ -374,6 +376,7 @@ class IslandRunner:
                 dest_island=self.island_id,
                 source_generation=int(delivery["source_generation"]),
                 dest_generation=generation,
+                pre_migration_best_individual_id=pre_migration_best.individual_id if pre_migration_best is not None else None,
                 origin_individual_ids=list(delivery.get("individual_ids") or []),
                 arrived_individual_ids=[individual.individual_id for individual in incoming],
                 replaced_individual_ids=replaced_ids,

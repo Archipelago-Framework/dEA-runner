@@ -355,6 +355,17 @@ class SymbolicRegression(RegressionProblem):
         except (ArithmeticError, ValueError, TypeError):
             return INVALID_FITNESS
 
+    # The master adds the GP's primitives and max depth, which are algorithm settings.
+    def definition(self) -> dict[str, Any]:
+        return {
+            "type": "symbolic-regression",
+            "training_x": self.x.tolist(),
+            "training_y": self.y.tolist(),
+            "variables": list(self.variable_names),
+            "metric": self.metric,
+            "invalid_fitness": INVALID_FITNESS,
+        }
+
     def describe(self) -> dict[str, Any]:
         """Instance facts recorded in island_start.benchmark_params."""
         return {**super().describe(), "formula": self.formula, "metric": self.metric}

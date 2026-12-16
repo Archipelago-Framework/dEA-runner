@@ -146,7 +146,7 @@ First record of a run. Carries the fully resolved configuration.
 | `target_generations` | `integer` | yes | The generation count the population size was derived to land near. A target, not a limit: a run normally ends on stagnation before reaching it. |
 | `max_generations` | `integer` | yes | Safety cap on generations. |
 | `backend` | `string` | yes | Execution backend that launched the islands: 'docker'. |
-| `datasets` | `object` | yes | Provenance of the benchmark instance actually used: name, source (file path or generator), and the SHA-256 of the instance file where there is one. |
+| `datasets` | `object` | yes | Provenance of the benchmark instance actually used: name, source (file path or generator), the SHA-256 of the instance file where there is one, and the problem definition as `problem`. |
 | `migration` | `object` | yes | Resolved migration policy: topology, interval, selection, replacement, number of migrants, and the resolved neighbour lists. |
 | `config` | `object` | yes | Complete resolved run configuration. |
 | `host` | `object` | no | Master host facts: platform, python version, cpu count, total memory. |
@@ -252,6 +252,8 @@ Migrants left the source island. Emitted by the source island.
 
 Migrants were integrated into the destination island's population.
 
+The receipt can include the destination leader ID from immediately before this delivery. Earlier logs may omit it. Update strict log readers before reading receipts that include it.
+
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `migration_id` | `string` | yes | — |
@@ -259,6 +261,7 @@ Migrants were integrated into the destination island's population.
 | `dest_island` | `integer` | yes | — |
 | `source_generation` | `integer` | yes | — |
 | `dest_generation` | `integer` | yes | — |
+| `pre_migration_best_individual_id` | `string` | no | ID of the destination population leader immediately before this delivery. |
 | `origin_individual_ids` | `stringing[]` | yes | Ids the migrants carried on the source island. |
 | `arrived_individual_ids` | `stringing[]` | yes | New ids minted on arrival. A migrant is a distinct individual at its destination -- it has its own evaluation record there -- so it gets its own id, and origin_individual_ids carries the cross-island... |
 | `replaced_individual_ids` | `stringing[]` | no | Individuals evicted from the destination population to make room. Empty if the replacement policy grew the population instead. |
@@ -893,8 +896,20 @@ on timing-dependent generations. Without a seed each island draws OS entropy. Ea
 in `island_start.island_seed`.
 
 **The problem is pinned** by `run_start.datasets` (`benchmark`, `name`, `source`,
-`instance_sha256`, `known_optimum`, `maximising`). Instances come only from committed files
+`instance_sha256`, `known_optimum`, `maximising`, `problem`). Instances come only from committed files
 (`benchmarks/data/MANIFEST.json` has every source URL and SHA-256); there is no generator.
+
+**`datasets.problem` defines what was optimised**, for consumers that re-score solutions, such as the
+clustering module's landscape analysis. It holds the instance exactly as the run evaluated it and the
+settings that score solutions, never how to analyse them. It is absent for problem types not listed
+here.
+
+| `type` | Fields |
+|---|---|
+| `tsp` | `distances` (n x n matrix) |
+| `knapsack` | `values`, `weights`, `capacity`, `penalty` (the multiplier on excess weight) |
+| `function` | `function` (base function name), `lower`, `upper` (per dimension), `parameters` (e.g. Ackley's `a`, `b`, `c`); `shift` (vector) and `rotation` (matrix) only when the run used them |
+| `symbolic-regression` | `training_x`, `training_y`, `variables`, `metric`, `invalid_fitness`, `primitives`, `max_depth` |
 
 ---
 

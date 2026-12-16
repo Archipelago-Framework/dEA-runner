@@ -16,6 +16,7 @@ import uuid
 import pytest
 
 from archipelago_logging import LogValidationError, RecordKind, Sink
+from conftest import create_stream
 from orchestrator.redis_stream import (
     BrokerError,
     RedisStreamWriter,
@@ -28,8 +29,11 @@ from orchestrator.redis_stream import (
 needs_broker = pytest.mark.docker
 
 
-def _key() -> str:
-    return stream_key(f"test-{uuid.uuid4().hex}")
+def _key(broker=None) -> str:
+    run_id = f"test-{uuid.uuid4().hex}"
+    if broker is not None:
+        create_stream(broker.url, run_id)
+    return stream_key(run_id)
 
 
 def _line(seq: int, emitter: str = "island:0") -> str:
@@ -174,7 +178,7 @@ class SeveringProxy:
 
 @needs_broker
 def test_records_land_in_order_with_their_kind(broker):
-    key = _key()
+    key = _key(broker)
     lines = [_line(seq) for seq in range(500)]
     writer = _writer(broker.url, key)
     _write(writer, lines)
@@ -190,7 +194,7 @@ def test_records_land_in_order_with_their_kind(broker):
 
 @needs_broker
 def test_a_full_batch_is_sent_without_waiting_for_its_timer(broker):
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     writer = _writer(broker.url, key, batch_seconds=30)
     _write(writer, [_line(seq) for seq in range(450)])
@@ -205,7 +209,7 @@ def test_a_full_batch_is_sent_without_waiting_for_its_timer(broker):
 
 @needs_broker
 def test_a_partial_batch_is_sent_once_its_time_is_up(broker):
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     writer = _writer(broker.url, key, batch_seconds=0.15)
     _write(writer, [_line(seq) for seq in range(5)])
@@ -216,7 +220,7 @@ def test_a_partial_batch_is_sent_once_its_time_is_up(broker):
 
 @needs_broker
 def test_flush_returns_only_once_redis_has_acknowledged_everything(broker):
-    key = _key()
+    key = _key(broker)
     writer = _writer(broker.url, key, batch_seconds=30)
     _write(writer, [_line(seq) for seq in range(1050)])
     writer.flush()
@@ -227,7 +231,7 @@ def test_flush_returns_only_once_redis_has_acknowledged_everything(broker):
 @needs_broker
 def test_writers_interleave_but_each_keeps_its_own_order(broker):
     """Islands share one stream; only each island's own order is promised."""
-    key = _key()
+    key = _key(broker)
     writers = {f"island:{island}": _writer(broker.url, key) for island in range(4)}
 
     def produce(emitter: str) -> None:
@@ -253,7 +257,7 @@ def test_writers_interleave_but_each_keeps_its_own_order(broker):
 
 @needs_broker
 def test_the_producer_waits_while_redis_is_paused_and_nothing_is_lost(broker):
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     lines = [_line(seq) for seq in range(1000)]
     writer = _writer(broker.url, key, buffer_records=50, socket_timeout=10)
@@ -282,7 +286,7 @@ def test_the_producer_waits_while_redis_is_paused_and_nothing_is_lost(broker):
 @needs_broker
 def test_a_batch_held_past_the_socket_timeout_lands_once(broker):
     """Each timeout leaves a batch queued behind the pause; none of those copies may run."""
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     lines = [_line(seq) for seq in range(300)]
     writer = _writer(broker.url, key, socket_timeout=0.5)
@@ -302,7 +306,7 @@ def test_a_batch_held_past_the_socket_timeout_lands_once(broker):
 @needs_broker
 def test_a_batch_whose_reply_is_lost_after_redis_ran_it_is_not_sent_again(broker):
     proxy = SeveringProxy(broker.port)
-    key = _key()
+    key = _key(broker)
     lines = [_line(seq) for seq in range(20)]
     writer = _writer(f"redis://127.0.0.1:{proxy.port}/0", key, batch_seconds=30)
     try:
@@ -323,7 +327,7 @@ def test_a_batch_whose_reply_is_lost_after_redis_ran_it_is_not_sent_again(broker
 @needs_broker
 def test_a_batch_lost_before_redis_received_it_is_sent_again(broker):
     proxy = SeveringProxy(broker.port)
-    key = _key()
+    key = _key(broker)
     lines = [_line(seq) for seq in range(20)]
     writer = _writer(f"redis://127.0.0.1:{proxy.port}/0", key, batch_seconds=30)
     try:
@@ -345,7 +349,7 @@ def test_a_batch_lost_before_redis_received_it_is_sent_again(broker):
 def test_a_batch_stranded_on_a_silent_connection_never_runs_late(broker):
     """Redis keeps a partitioned connection, and the batch it holds, until something kills it."""
     proxy = SeveringProxy(broker.port)
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     lines = [_line(seq) for seq in range(20)]
     writer = _writer(f"redis://127.0.0.1:{proxy.port}/0", key, socket_timeout=0.5, batch_seconds=30)
@@ -371,7 +375,7 @@ def test_a_batch_stranded_on_a_silent_connection_never_runs_late(broker):
 @needs_broker
 def test_out_of_memory_is_retried_until_it_clears(broker):
     """Memory can come back, as finished runs' streams are deleted."""
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     lines = [_line(seq) for seq in range(10)]
     client.config_set("maxmemory", 1)
@@ -390,7 +394,7 @@ def test_out_of_memory_is_retried_until_it_clears(broker):
 
 @needs_broker
 def test_out_of_memory_that_outlasts_the_stall_threshold_fails_the_writer(broker):
-    key = _key()
+    key = _key(broker)
     client = broker.client()
     client.config_set("maxmemory", 1)
     try:
@@ -408,7 +412,7 @@ def test_out_of_memory_that_outlasts_the_stall_threshold_fails_the_writer(broker
 
 @needs_broker
 def test_a_refusal_that_cannot_clear_fails_the_writer_at_once(broker):
-    key = _key()
+    key = _key(broker)
     broker.client().set(key, "not a stream")
     writer = _writer(broker.url, key)
     writer.write(_line(0), RecordKind.ROW)
@@ -430,7 +434,7 @@ def test_an_unreachable_broker_fails_the_writer_after_the_stall_threshold():
 
 @needs_broker
 def test_close_is_idempotent_and_the_writer_refuses_use_afterwards(broker):
-    writer = _writer(broker.url, _key())
+    writer = _writer(broker.url, _key(broker))
     writer.close()
     writer.close()
     with pytest.raises(RuntimeError, match="closed"):
@@ -441,7 +445,7 @@ def test_close_is_idempotent_and_the_writer_refuses_use_afterwards(broker):
 
 @needs_broker
 def test_read_stream_yields_every_record_in_order(broker):
-    key = _key()
+    key = _key(broker)
     lines = [_line(seq) for seq in range(2500)]
     writer = _writer(broker.url, key)
     _write(writer, lines)
@@ -451,7 +455,7 @@ def test_read_stream_yields_every_record_in_order(broker):
 
 @needs_broker
 def test_read_stream_rejects_an_entry_filed_under_the_wrong_kind(broker):
-    key = _key()
+    key = _key(broker)
     broker.client().xadd(key, {"kind": "event", "data": _line(0)})
     with pytest.raises(LogValidationError, match="kind 'event' on a 'evaluation' record"):
         list(read_stream(broker.url, key))
@@ -459,7 +463,7 @@ def test_read_stream_rejects_an_entry_filed_under_the_wrong_kind(broker):
 
 @needs_broker
 def test_read_stream_rejects_an_entry_with_other_fields(broker):
-    key = _key()
+    key = _key(broker)
     broker.client().xadd(key, {"kind": "row", "data": _line(0), "extra": "x"})
     with pytest.raises(LogValidationError, match="expected kind and data"):
         list(read_stream(broker.url, key))
@@ -485,3 +489,13 @@ def test_ping_broker_fails_after_its_timeout_when_nothing_listens():
     with pytest.raises(BrokerError, match="cannot reach Redis within 1 s"):
         ping_broker(f"redis://127.0.0.1:{port}/0", timeout=1)
     assert time.monotonic() - started < 5
+
+
+@needs_broker
+def test_a_stream_that_does_not_exist_fails_the_writer_and_is_not_created(broker):
+    key = _key()
+    writer = _writer(broker.url, key)
+    writer.write(_line(0), RecordKind.ROW)
+    with pytest.raises(BrokerError, match="does not exist"):
+        writer.flush()
+    assert broker.client().exists(key) == 0

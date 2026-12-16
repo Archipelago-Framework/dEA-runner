@@ -330,7 +330,7 @@ class RedisStreamWriter(Sink):
         sent_on = self._client_id
         commands = [
             ("MULTI",),
-            *(("XADD", self.key, "*", "kind", kind, "data", line) for kind, line in batch),
+            *(("XADD", self.key, "NOMKSTREAM", "*", "kind", kind, "data", line) for kind, line in batch),
             ("EXEC",),
         ]
         try:
@@ -350,6 +350,8 @@ class RedisStreamWriter(Sink):
         refused = [reply for reply in outcome if isinstance(reply, ResponseError)]
         if refused:
             raise BrokerError(f"Redis refused records for {self.key}: {refused[0]}") from refused[0]
+        if any(reply is None for reply in outcome):
+            raise BrokerError(f"Redis stream {self.key} does not exist")
         self._acknowledge(batch, outcome[-1])
 
     def _landed(self, batch: list[tuple[str, str]], client_id: int) -> bool:

@@ -17,7 +17,7 @@ from archipelago_logging import new_run_id, validate_log
 from orchestrator.redis_stream import read_stream, stream_key
 from service import create_app
 
-from conftest import Broker, settings_for
+from conftest import Broker, create_stream, settings_for
 
 pytestmark = [pytest.mark.slow, pytest.mark.docker, pytest.mark.usefixtures("runner_image")]
 
@@ -34,6 +34,7 @@ def _service(broker: Broker, **settings):
 
 def _post(client: TestClient, preset: str = "DE_Sphere", overrides=None, run_id=None):
     run_id = run_id or new_run_id()
+    create_stream(client.app.state.queue.settings.redis_url, run_id)
     response = client.post(
         "/runs", json={"run_id": run_id, "preset": preset, "overrides": dict(overrides or {})}
     )

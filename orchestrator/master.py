@@ -78,6 +78,7 @@ def _host_facts() -> dict[str, Any]:
 
 def _dataset_provenance(config: RunConfig) -> dict[str, Any]:
     """Identify the benchmark instance this run actually used."""
+    from algorithms.gp import DEFAULT_FUNCTION_SET, DEFAULT_MAX_DEPTH, function_names
     from benchmarks.registry import create_problem
 
     provenance: dict[str, Any] = {"benchmark": config.benchmark}
@@ -97,6 +98,13 @@ def _dataset_provenance(config: RunConfig) -> dict[str, Any]:
             "known_optimum": described.get("known_optimum"),
         }
     )
+    definition = problem.definition()
+    if definition is not None:
+        if definition["type"] == "symbolic-regression":
+            params = config.algorithm_params
+            definition["primitives"] = function_names(params.get("function_set", DEFAULT_FUNCTION_SET))
+            definition["max_depth"] = int(params.get("max_depth", DEFAULT_MAX_DEPTH))
+        provenance["problem"] = definition
 
     instance_file = config.benchmark_params.get("instance_file") or config.benchmark_params.get(
         "csv_path"

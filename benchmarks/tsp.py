@@ -77,6 +77,9 @@ def _geo(a: np.ndarray, b: np.ndarray) -> float:
     return float(int(radius * math.acos(0.5 * ((1.0 + q1) * q2 - (1.0 - q1) * q3)) + 1.0))
 
 
+# Optimal tour lengths TSPLIB publishes for the bundled instances, by NAME.
+TSPLIB_OPTIMA = {"att48": 10628.0, "berlin52": 7542.0, "eil51": 426.0, "kroA100": 21282.0}
+
 _DISTANCE_FUNCTIONS = {
     "EUC_2D": _euc_2d,
     "CEIL_2D": _ceil_2d,
@@ -201,9 +204,11 @@ def load_tsplib_file(path: str | Path) -> TSPInstance:
     else:
         raise ValueError(f"{path}: neither NODE_COORD_SECTION nor EDGE_WEIGHT_SECTION found")
 
+    name = header.get("NAME", path.stem)
     return TSPInstance(
         distances=matrix,
-        name=header.get("NAME", path.stem),
+        name=name,
+        optimum=TSPLIB_OPTIMA.get(name),
         coordinates=coordinates,
         edge_weight_type=edge_weight_type,
         source=f"file:{path}",
@@ -233,6 +238,9 @@ class TSP(PermutationProblem):
         tour = np.asarray(genome, dtype=int)
         length = float(np.sum(self._distances[tour, np.roll(tour, -1)]))
         return ProblemEvaluation(fitness=length)
+
+    def definition(self) -> dict[str, Any]:
+        return {"type": "tsp", "distances": self._distances.tolist()}
 
     def describe(self) -> dict[str, Any]:
         """Instance facts recorded in island_start.benchmark_params."""

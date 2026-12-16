@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
@@ -17,6 +19,7 @@ from algorithms.gp_tree import (
     replace_at,
     size,
 )
+from archipelago_logging import parse_event
 
 
 def test_canonical_and_parse_round_trip():
@@ -90,6 +93,26 @@ def test_constants_are_rendered_at_fixed_precision():
     a = canonical(Node("const", (), 1.0 / 3.0))
     b = canonical(Node("const", (), 1.0 / 3.0 + 1e-12))
     assert a == b
+
+
+def test_evaluation_logs_only_constants_lost_to_rounding(make_context, captured_lines):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx)
+    individual = algorithm.deserialize_migrant(
+        {"genome": "add(div(x,0.3333333333333333),add(1.5,-1.234567890123e-11))", "individual_id": "parent"}
+    )
+    ctx.evaluate(individual)
+    row = json.loads(captured_lines[-1])
+    assert row["genome_repr"] == "add(div(x,0.333333),add(1.5,-1.23457e-11))"
+    assert row["gp_exact_constants"] == [[0, 1 / 3], [2, -1.234567890123e-11]]
+    assert parse_event(row).model_dump(mode="json", exclude_none=True) == row
+
+    payload = algorithm.serialize_migrant(individual)
+    assert payload["genome"] == row["genome_repr"]
+    ctx.evaluate(algorithm.deserialize_migrant(payload))
+    migrant = json.loads(captured_lines[-1])
+    assert migrant["genome_hash"] == row["genome_hash"]
+    assert "gp_exact_constants" not in migrant
 
 
 @pytest.mark.parametrize("function_set", sorted(FUNCTION_SETS))

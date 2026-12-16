@@ -12,6 +12,8 @@ from benchmarks.knapsack import load_knapsack_file
 from benchmarks.registry import create_problem
 from benchmarks.symbolic import REAL_REGRESSION_DATASETS
 from benchmarks.tsp import load_tsplib_file
+from orchestrator.master import _dataset_provenance
+from service.presets import load_presets
 
 
 def _data_root(repository_root):
@@ -239,3 +241,24 @@ def test_the_official_shift_is_used_and_nothing_stands_in_for_it(repository_root
     unshifted = create_problem("shifted_rotated", {"function": "rastrigin", "dimension": 10})
     assert np.allclose(unshifted.shift, 0.0)
     assert unshifted.describe()["shifted"] is False
+
+
+_RUN_ID = "run-20261214T000000Z-0123abcd"
+
+
+# A preset that loses its problem definition silently loses its Optima in the dashboard.
+@pytest.mark.parametrize("name", sorted(load_presets()))
+def test_every_preset_logs_its_problem_definition(name):
+    problem = _dataset_provenance(load_presets()[name].build(_RUN_ID, {}))["problem"]
+
+    assert problem["type"]
+    json.dumps(problem, allow_nan=False)
+
+
+def test_the_gp_definition_takes_the_function_set_and_depth_the_run_uses():
+    config = load_presets()["GP_Nguyen7"].build(_RUN_ID, {})
+    config = config.model_copy(update={"algorithm_params": {**config.algorithm_params, "function_set": "arithmetic", "max_depth": 9}})
+
+    problem = _dataset_provenance(config)["problem"]
+
+    assert (problem["primitives"], problem["max_depth"]) == (["add", "sub", "mul", "div"], 9)

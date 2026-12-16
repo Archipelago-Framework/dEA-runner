@@ -129,6 +129,18 @@ def runner_image(repository_root: Path, island_image: str) -> str:
     return _build_image(repository_root, "docker/Dockerfile.runner", TEST_RUNNER_IMAGE)
 
 
+def create_stream(redis_url: str, run_id: str) -> None:
+    import redis
+
+    from orchestrator.redis_stream import stream_key
+
+    key = stream_key(run_id)
+    client = redis.Redis.from_url(redis_url)
+    client.xgroup_create(key, "created", id="$", mkstream=True)
+    client.xgroup_destroy(key, "created")
+    client.close()
+
+
 def settings_for(broker: "Broker", **overrides):
     """Service settings for a test run: the session's images, small containers, quick timeouts."""
     from orchestrator.settings import ServiceSettings

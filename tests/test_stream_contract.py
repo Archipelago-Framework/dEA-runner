@@ -24,7 +24,7 @@ from orchestrator.config import RunConfig
 from orchestrator.master import Master
 from orchestrator.redis_stream import BrokerError, read_stream, stream_key
 
-from conftest import Broker, settings_for
+from conftest import Broker, create_stream, settings_for
 
 pytestmark = [pytest.mark.slow, pytest.mark.docker, pytest.mark.usefixtures("island_image")]
 
@@ -66,6 +66,7 @@ def _assert_bounded(records: list[dict], num_islands: int, *, every_island_ended
 
 
 def _start(config: RunConfig, settings) -> tuple[threading.Thread, dict]:
+    create_stream(settings.redis_url, config.run_id)
     outcome: dict = {}
 
     def target():
@@ -133,6 +134,7 @@ class _FreezableProxy:
 
 def test_each_island_arrives_in_seq_order_and_the_run_is_bounded(broker):
     config = _config()
+    create_stream(broker.url, config.run_id)
     summary = Master(config, settings_for(broker)).run()
     records = _records(broker, config.run_id)
 
@@ -153,6 +155,7 @@ def test_a_time_limited_run_ends_with_run_end_last(broker):
         target_generations=2000,
         termination={"stagnation_generations": 0, "max_generations": 100000},
     )
+    create_stream(broker.url, config.run_id)
     summary = Master(config, settings_for(broker, run_time_limit_seconds=4.0)).run()
     records = _records(broker, config.run_id)
 
@@ -169,6 +172,7 @@ def test_a_run_whose_master_fails_says_why_just_before_run_end(broker, monkeypat
 
     monkeypatch.setattr(Master, "_supervise", failing_supervise)
     config = _config(evaluation_budget=2_000_000, target_generations=2000)
+    create_stream(broker.url, config.run_id)
     with pytest.raises(RuntimeError, match="deliberate master failure"):
         Master(config, settings_for(broker)).run()
     records = _records(broker, config.run_id)

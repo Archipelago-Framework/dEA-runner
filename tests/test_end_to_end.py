@@ -18,7 +18,7 @@ from orchestrator.config import RunConfig
 from orchestrator.master import Master, RunSummary
 from orchestrator.redis_stream import read_stream, stream_key
 
-from conftest import Broker, settings_for
+from conftest import Broker, create_stream, settings_for
 
 pytestmark = [
     pytest.mark.slow,
@@ -60,6 +60,7 @@ def _config(broker: Broker, **overrides) -> RunConfig:
 
 def _run(config: RunConfig, broker: Broker) -> tuple[RunSummary, list[dict]]:
     """Run to completion, then read back every record the run appended, in stream order."""
+    create_stream(broker.url, config.run_id)
     summary = Master(config, settings_for(broker)).run()
     return summary, list(read_stream(broker.url, summary.stream_key))
 
@@ -517,6 +518,7 @@ def test_stagnation_can_be_disabled_so_a_run_fills_its_budget(
         run_broker,
         termination={"stagnation_generations": 0, "max_generations": 1000},
     )
+    create_stream(run_broker.url, config.run_id)
     summary = Master(config, settings_for(run_broker)).run()
     assert summary.total_evaluations >= 0.85 * config.evaluation_budget
     reasons = {entry["termination_reason"] for entry in summary.per_island.values()}
