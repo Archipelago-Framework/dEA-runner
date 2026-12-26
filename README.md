@@ -1,53 +1,55 @@
-# Archipelago — Baseline dEA Integration
+# dEA-runner
 
-The Runner for Archipelago, an explainability platform for island-model evolutionary algorithms.
-It is an HTTP service the Archipelago Backend calls to run five literature-standard EAs (GA, DE,
-PSO, GP, ES) as an island model — a master container and one container per island for each run —
-appending every evaluation, migration and summary record, live, to the Redis stream
-`run:{run_id}:runner_logs` that the backend's Worker Pool reads.
+**Archipelago** is an explainability platform for distributed (island-model) evolutionary algorithms.
 
-## Quick start
+This is the runner for Archipelago. The [backend](https://github.com/Archipelago-Framework/archipelago-backend) creates the Redis stream and submits a preset and any overrides to the runner service.
 
-The default Compose stack runs the dEA Runner against the Archipelago Backend's Redis. It builds
-the Runner and island images. See [deployment and networking](docs/DEPLOYMENT.md) for Redis access.
+The master coordinates migration between islands. Each island runs one of five algorithms (GA, DE, PSO, ES or GP) against a benchmark in its own container. Backend workers read evaluations, migrations and summaries from the stream as the run progresses.
 
-```bash
-cp .env.example .env                  # set REDIS_URL and RUNNER_BIND
-docker compose up -d --build
-curl -fsS http://172.17.0.1:9000/health  # with the example bind address and port
-docker compose logs -f runner
-```
+## Development
 
-Optional Runner settings such as `MAX_CONCURRENT_RUNS` and `RUN_TIME_LIMIT_SECONDS` go in
-[the same `.env` file](docs/CONFIGURATION.md). Stop the Runner with `docker compose down`.
+1. Clone the repository.
 
-The API (all JSON; every error is `{"error": "<readable message>"}`):
+   ```bash
+   git clone https://github.com/Archipelago-Framework/dEA-runner
+   cd dEA-runner
+   ```
 
-| Endpoint | Does | Answers |
-| --- | --- | --- |
-| `GET /presets` | The presets and the overrides a run may set, with bounds | 200 |
-| `POST /runs` `{run_id, preset, overrides}` | Starts a run (at most 2 at once, the rest queue) | 202 run · 422 · 409 · 503 |
-| `GET /runs/{run_id}` | The run: `{run_id, state, error}`, state `queued` · `running` · `finished` · `failed` · `cancelled` | 200 · 404 · 503 |
-| `POST /runs/{run_id}/cancel` | Cancels it; a running run winds down and its stream still ends with `run_end` | 202 · 200 · 404 · 503 |
-| `GET /health` | Whether the Runner can reach Redis | 200 · 503 |
+2. Install the dependencies and pre-commit hooks.
 
-The Swagger UI at `http://172.17.0.1:9000/docs` documents every endpoint, status and body, and can
-send requests; the OpenAPI document is `/openapi.json`.
+   ```bash
+   uv sync --locked
+   uv run pre-commit install
+   ```
 
-[`docs/RUNNING.md`](docs/RUNNING.md) covers the rest: the API in detail, reading a run, running
-the service on the host, and troubleshooting.
+3. Create your local `.env` from `.env.example`.
 
-## Development hooks
+   ```bash
+   cp .env.example .env
+   ```
 
-Use uv to set up the development environment from `uv.lock`.
-[Install uv](https://docs.astral.sh/uv/getting-started/installation/).
+   If both services run on the same Linux host, use its Docker bridge address for `RUNNER_BIND` and the host in `REDIS_URL`. Use the backend's `REDIS_PASSWORD` in `REDIS_URL`. With the example address and port, set `ARCHIPELAGO_RUNNER_URL=http://172.17.0.1:9000` in the backend's `.env`.
+
+4. Start the [backend](https://github.com/Archipelago-Framework/archipelago-backend), then build both images and start the runner.
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+## Tests
+
+Run the unit tests without Docker:
 
 ```bash
-uv sync --locked
-uv run --locked pre-commit install --install-hooks
+uv run pytest tests/unit
 ```
 
-Ruff formats staged Python files. If it makes changes, review and stage them before retrying the
-commit. Vulture scans the Runner packages and tests together on every commit so it can find code
-that loses its last reference. Run both hooks across the checkout with
-`uv run --locked pre-commit run --all-files`.
+The integration tests build their own runner and island images and start temporary Redis and Valkey containers. Make sure no runs are active first, because the tests can take them over. Run the full suite on a Docker host with:
+
+```bash
+uv run pytest
+```
+
+## LICENSE
+
+The project is licensed under the [MIT License](LICENSE).
