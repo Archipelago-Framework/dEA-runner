@@ -1,10 +1,3 @@
-# Permutation GA on a real TSPLIB instance, with order crossover and inversion
-# mutation (inversion is a 2-opt move on a symmetric tour).
-#
-# berlin52's optimal tour length is 7542, so a run's result is directly
-# checkable against the literature. Swap in eil51 (optimum 426), att48 (10628)
-# or kroA100 (21282).
-
 description: "Permutation GA (OX + inversion) on TSPLIB berlin52 (52 cities)."
 
 algorithm: ga
@@ -28,12 +21,12 @@ num_islands: 5
 
 termination:
   stagnation_generations: 60
-  target_fitness: 7542.0     # the known optimum; stop if an island reaches it
+  target_fitness: 7542.0  # the known optimum
   max_generations: 3000
 
 migration:
   enabled: true
-  topology: lattice       # open chain: the two end islands have a single neighbour
+  topology: lattice
   interval: 30
   num_migrants: 4
   selection: best

@@ -1,9 +1,3 @@
-# DE/rand/1/bin on a shifted Rastrigin -- the reference continuous run. Shifted
-# rather than plain, so the optimum is not at the origin and an algorithm cannot
-# score well by drifting toward zero. The shift is the official CEC2017 vector,
-# read from a data file: there is no generated substitute, so the problem is
-# identical in every run of this config.
-
 description: "DE/rand/1/bin on CEC-shifted Rastrigin 10D."
 
 algorithm: de
@@ -17,15 +11,9 @@ benchmark: shifted_rotated
 benchmark_params:
   function: rastrigin
   dimension: 10
-  # Official CEC2017 shift vector; this also switches the search box to the CEC
-  # [-100, 100] domain the suite is defined on. Drop the line and the problem is
-  # plain Rastrigin on its classical domain -- never a randomly shifted stand-in.
-  # Add `rotation_file:` alongside it to rotate as well; no rotation matrix ships
-  # with this repo, so the run above is shifted but not rotated.
+  # Moves the optimum off the origin and sets the domain to [-100, 100].
   shift_file: data/cec/shift_data_3.txt
 
-# 100,000 evaluations across the archipelago: 20,000 per island, ~200 generations
-# of a 100-individual population, unless stagnation ends it sooner.
 evaluation_budget: 100000
 target_generations: 200
 num_islands: 5
@@ -41,7 +29,7 @@ migration:
   num_migrants: 5
   selection: best
   replacement: worst
-  phase_jitter: 3      # break the artificial lockstep between islands
+  phase_jitter: 3
 
 logging:
   genome_mode: compact

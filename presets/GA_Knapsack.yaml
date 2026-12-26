@@ -1,7 +1,3 @@
-# GA over bitstrings on a real strongly correlated 0/1 knapsack instance from
-# the Knapsack Problem Library -- Pisinger's hard family, where value density
-# carries almost no information.
-
 description: "Binary GA on a strongly correlated 0/1 knapsack (n=100)."
 
 algorithm: ga
@@ -11,7 +7,7 @@ algorithm_params:
   tournament_size: 3
   crossover: uniform
   crossover_rate: 0.9
-  mutation_rate: null     # null => 1/L, one expected flip per genome
+  mutation_rate: null  # 1/L
   elitism: 2
 
 benchmark: knapsack
@@ -23,7 +19,7 @@ target_generations: 200
 num_islands: 5
 
 termination:
-  stagnation_generations: 50   # combinatorial search plateaus and then jumps
+  stagnation_generations: 50
   max_generations: 2000
 
 migration:
@@ -35,7 +31,7 @@ migration:
   selection_params:
     tournament_size: 4
   replacement: worst
-  fanout: round_robin     # one neighbour per event, so migrant volume matches the ring configs
+  fanout: round_robin
 
 logging:
   genome_mode: compact

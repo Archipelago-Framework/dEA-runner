@@ -1,14 +1,7 @@
-# The dEA Runner uses the Archipelago Backend's Redis. Copy .env.example to .env,
-# set REDIS_URL and RUNNER_BIND, then run docker compose up -d --build.
-#
-# The Runner starts one master container per run, and each master starts its islands through
-# the Docker socket. They join the Runner's networks to reach Redis at the same address.
-
 name: archipelago-runner
 
 services:
-  # Build-only: makes `--build` build the image each run's master starts islands from. It exits as
-  # soon as it starts.
+  # Only builds the island image, then exits.
   island:
     build:
       context: .
@@ -33,8 +26,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
-      # The Runner has no authentication, and ufw does not filter ports Docker publishes: bind to
-      # the address the backend reaches the Runner at, never a public one.
+      # Never bind to a public address: the runner has no authentication and ufw does not filter Docker's ports.
       - "${RUNNER_BIND:?set RUNNER_BIND in .env (see .env.example)}:${RUNNER_PORT:-9000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
@@ -47,9 +39,7 @@ services:
       options:
         max-size: 10m
         max-file: "5"
-    # Redis in a container of another compose project on this host (the backend's): join its
-    # network and put its service name in REDIS_URL. Uncomment these two lines and the `networks`
-    # block below, with that network's name from `docker network ls`.
+    # To reach Redis in another compose project, uncomment both networks blocks and use its service name in REDIS_URL.
     # networks:
     #   - default
     #   - backend

@@ -1,8 +1,3 @@
-# Koza-style tree GP on Nguyen-7, the standard synthetic symbolic-regression
-# benchmark. Genome mode is `full` because a tree's canonical prefix string is
-# both compact and directly readable -- there is nothing to gain from packing it,
-# and a readable expression in the dataset is worth a great deal.
-
 description: "Tree GP (Koza operators) on Nguyen-7 symbolic regression."
 
 algorithm: gp
@@ -17,7 +12,7 @@ algorithm_params:
   point_mutation_rate: 0.03
   hoist_mutation_rate: 0.02
   internal_node_bias: 0.9
-  parsimony_coefficient: 0.001   # mild bloat control; affects selection only, never the logged fitness
+  parsimony_coefficient: 0.001  # affects selection, not the logged fitness
   elitism: 2
 
 benchmark: nguyen7
@@ -25,15 +20,13 @@ benchmark_params:
   instance_seed: 1
   metric: rmse
 
-# GP needs a larger population than generations to keep structural diversity, so
-# the budget is spread over fewer, wider generations than the continuous configs.
 evaluation_budget: 100000
 target_generations: 100
 num_islands: 5
 
 termination:
   stagnation_generations: 30
-  target_fitness: 1.0e-6     # effectively solved
+  target_fitness: 1.0e-6
   max_generations: 1000
 
 migration:

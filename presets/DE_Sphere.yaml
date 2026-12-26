@@ -1,6 +1,3 @@
-# The quick demo: five islands, one container each, done in seconds. Use it to
-# check that the Runner works before starting one of the 100,000-evaluation presets.
-
 description: "DE/rand/1/bin on Sphere 10D."
 
 algorithm: de
@@ -8,8 +5,7 @@ benchmark: sphere
 benchmark_params:
   dimension: 10
 
-# Deliberately smaller than the other presets' 100,000: container startup
-# dominates a short run, and this preset exists to prove the Runner works.
+# Small, for a quick check that the runner works.
 evaluation_budget: 20000
 target_generations: 60
 num_islands: 5

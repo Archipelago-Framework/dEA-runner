@@ -1,18 +1,10 @@
-# Tree GP on real data: the UCI Yacht Hydrodynamics dataset, 308 rows and six
-# physical measurements predicting residuary resistance.
-#
-# Real data rather than a synthetic target changes the problem in ways worth
-# having in the dataset: there is no exact expression to find, so fitness
-# plateaus at a non-zero error and the stagnation rule (rather than a target
-# fitness) is what ends the run.
-
 description: "Tree GP (Koza operators) on UCI Yacht Hydrodynamics regression."
 
 algorithm: gp
 algorithm_params:
   function_set: koza
   max_init_depth: 5
-  max_depth: 12            # tighter than Koza's 17: real data invites bloat
+  max_depth: 12
   tournament_size: 7
   crossover_rate: 0.85
   subtree_mutation_rate: 0.08
@@ -25,8 +17,6 @@ benchmark: yacht
 benchmark_params:
   metric: rmse
 
-# 1503-row datasets make each evaluation costlier, so the budget buys fewer,
-# larger generations. Yacht at 308 rows is the cheaper of the two real sets.
 evaluation_budget: 100000
 target_generations: 80
 num_islands: 5

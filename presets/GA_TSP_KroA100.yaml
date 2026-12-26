@@ -1,9 +1,3 @@
-# Permutation GA on TSPLIB kroA100: the operators of GA_TSP_Berlin52 on a
-# 100-city instance, with looser termination so the run spends its budget.
-#
-# kroA100's optimal tour length is 21282. Each record carries a 100-city
-# permutation, which makes this the heaviest preset in Redis.
-
 description: "Permutation GA (OX + inversion) on TSPLIB kroA100 (100 cities)."
 
 algorithm: ga
@@ -26,11 +20,9 @@ target_generations: 250
 num_islands: 5
 
 termination:
-  # Generous, because the point here is to fill the budget with useful search
-  # rather than to stop as soon as progress slows.
   stagnation_generations: 100
   max_generations: 5000
-  target_fitness: 21282.0    # kroA100's known optimum
+  target_fitness: 21282.0  # the known optimum
 
 migration:
   enabled: true

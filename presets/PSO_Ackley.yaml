@@ -1,8 +1,3 @@
-# PSO with the standard constriction parameter set (Bratton & Kennedy 2007) on
-# Ackley. Two distinct neighbourhood structures are in play -- the swarm's ring
-# and the archipelago's bidirectional ring -- which is a useful case for the
-# visualisation phase to be able to tell apart.
-
 description: "Constriction PSO on Ackley 10D."
 
 algorithm: pso
@@ -24,8 +19,6 @@ num_islands: 5
 
 termination:
   stagnation_generations: 40
-  # Ackley's optimum is 0; stop early if an island essentially solves it rather
-  # than spending the rest of the budget refining the twelfth decimal place.
   target_fitness: 1.0e-8
   max_generations: 2000
 
