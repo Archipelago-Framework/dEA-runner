@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from algorithms.gp import GeneticProgramming
+from algorithms.gp_tree import (
+    FUNCTION_SETS,
+    canonical,
+    depth,
+    evaluate,
+    iter_nodes,
+    parse,
+    replace_at,
+    size,
+)
+
+from ...log_reader import parse_event
+
+
+def test_canonical_and_parse_round_trip():
+    for text in ("x", "1.5", "add(x,1.5)", "mul(add(x,y),sin(x))", "div(1,sub(x,x))"):
+        assert canonical(parse(text)) == text
+
+
+def test_parse_rejects_unknown_primitives_and_arity_errors():
+    with pytest.raises(ValueError, match="unknown primitive"):
+        parse("frobnicate(x)")
+    with pytest.raises(ValueError, match="takes 2 arguments"):
+        parse("add(x)")
+    with pytest.raises(ValueError, match="unbalanced"):
+        parse("add(x,y")
+
+
+def test_evaluation_is_vectorised_over_samples():
+    tree = parse("add(mul(x,x),1.5)")
+    x = np.array([[1.0], [2.0], [3.0]])
+    assert evaluate(tree, x, ["x"]).tolist() == [2.5, 5.5, 10.5]
+
+
+def test_protected_division_returns_one_near_zero():
+    x = np.array([[0.0], [1e-15], [2.0]])
+    assert evaluate(parse("div(5,x)"), x, ["x"]).tolist() == [1.0, 1.0, 2.5]
+
+
+def test_protected_log_and_sqrt_accept_negatives():
+    x = np.array([[-4.0], [0.0]])
+    assert np.all(np.isfinite(evaluate(parse("log(x)"), x, ["x"])))
+    assert evaluate(parse("sqrt(x)"), x, ["x"]).tolist() == [2.0, 0.0]
+
+
+def test_protected_exp_does_not_overflow_to_inf():
+    x = np.array([[1000.0], [-1000.0]])
+    assert np.all(np.isfinite(evaluate(parse("exp(x)"), x, ["x"])))
+
+
+def test_size_and_depth():
+    tree = parse("add(mul(x,x),1.5)")
+    assert size(tree) == 5
+    assert depth(tree) == 2
+    assert size(parse("x")) == 1 and depth(parse("x")) == 0
+
+
+def test_replace_at_targets_the_right_preorder_index():
+    tree = parse("add(mul(x,x),1.5)")
+    assert [canonical(node) for node in iter_nodes(tree)] == [
+        "add(mul(x,x),1.5)",
+        "mul(x,x)",
+        "x",
+        "x",
+        "1.5",
+    ]
+    assert canonical(replace_at(tree, 1, parse("y"))) == "add(y,1.5)"
+    assert canonical(replace_at(tree, 3, parse("sin(x)"))) == "add(mul(x,sin(x)),1.5)"
+    assert canonical(replace_at(tree, 4, parse("z"))) == "add(mul(x,x),z)"
+
+
+def test_evaluation_logs_only_constants_lost_to_rounding(make_context, captured_lines):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx)
+    individual = algorithm.deserialize_migrant({"genome": "add(div(x,0.3333333333333333),add(1.5,-1.234567890123e-11))", "individual_id": "parent"})
+    ctx.evaluate(individual)
+    row = json.loads(captured_lines[-1])
+    assert row["genome_repr"] == "add(div(x,0.333333),add(1.5,-1.23457e-11))"
+    assert row["gp_exact_constants"] == [[0, 1 / 3], [2, -1.234567890123e-11]]
+    assert parse_event(row).model_dump(mode="json", exclude_none=True) == row
+
+    # A migrant must arrive as the tree that left.
+    ctx.evaluate(algorithm.deserialize_migrant(algorithm.serialize_migrant(individual)))
+    migrant = json.loads(captured_lines[-1])
+    for field in ("genome_hash", "gp_exact_constants", "fitness"):
+        assert migrant[field] == row[field]
+
+
+@pytest.mark.parametrize("function_set", sorted(FUNCTION_SETS))
+def test_every_function_set_produces_evaluable_trees(function_set, make_context):
+    ctx = make_context("nguyen9")
+    algorithm = GeneticProgramming(ctx, function_set=function_set)
+    population = algorithm.initialize(40)
+    assert all(np.isfinite(individual.fitness) for individual in population)
+
+
+def test_ramped_half_and_half_produces_varied_depths(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx, min_init_depth=2, max_init_depth=6)
+    population = algorithm.initialize(120)
+    depths = {depth(individual.genome.root) for individual in population}
+    assert len(depths) >= 3
+
+
+def test_depth_limit_is_enforced_on_offspring(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx, max_depth=5, max_init_depth=4)
+    population = algorithm.initialize(60)
+    for generation in range(1, 20):
+        ctx.generation = generation
+        population = algorithm.step(population)
+        assert all(depth(individual.genome.root) <= 5 for individual in population)
+
+
+def test_internal_node_bias_prefers_internal_nodes(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx, internal_node_bias=0.9)
+    tree = parse("add(mul(x,x),sub(x,1.0))")
+    nodes = list(iter_nodes(tree))
+    picks = [algorithm._select_node_index(tree) for _ in range(2000)]
+    internal_fraction = sum(1 for index in picks if not nodes[index].is_terminal) / len(picks)
+    assert 0.85 < internal_fraction < 0.95
+
+
+def test_hoist_mutation_can_only_shrink(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx)
+    tree = parse("add(mul(x,x),sub(sin(x),1.0))")
+    for _ in range(50):
+        assert size(algorithm._hoist_mutation(tree)) < size(tree)
+
+
+def test_point_mutation_preserves_structure(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx, function_set="arithmetic")
+    tree = parse("add(mul(x,x),sub(x,1.0))")
+    for _ in range(50):
+        mutant = algorithm._point_mutation(tree)
+        assert size(mutant) == size(tree)
+        assert depth(mutant) == depth(tree)
+
+
+def test_gp_operator_probabilities_must_not_exceed_one(make_context):
+    ctx = make_context("nguyen7")
+    with pytest.raises(ValueError, match="exceeds 1.0"):
+        GeneticProgramming(ctx, crossover_rate=0.9, subtree_mutation_rate=0.5)
+
+
+def test_gp_rejects_unknown_primitives(make_context):
+    ctx = make_context("nguyen7")
+    with pytest.raises(ValueError, match="unknown primitives"):
+        GeneticProgramming(ctx, function_set=["add", "teleport"])
+
+
+def test_gp_improves_on_a_symbolic_regression_problem(make_context):
+    ctx = make_context("nguyen1")
+    algorithm = GeneticProgramming(ctx)
+    population = algorithm.initialize(200)
+    initial = ctx.best_fitness
+    for generation in range(1, 25):
+        ctx.generation = generation
+        population = algorithm.step(population)
+    assert ctx.best_fitness < initial
+
+
+def test_parsimony_pressure_affects_selection_but_not_the_logged_fitness(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx, parsimony_coefficient=0.5)
+    population = algorithm.initialize(30)
+    raw = np.array([individual.fitness for individual in population])
+    adjusted = algorithm._selection_fitnesses(population)
+    assert not np.allclose(raw, adjusted)
+    assert np.allclose(raw, [individual.fitness for individual in population])
+
+
+def test_gp_population_statistics_expose_bloat(make_context):
+    ctx = make_context("nguyen7")
+    algorithm = GeneticProgramming(ctx)
+    population = algorithm.initialize(40)
+    stats = algorithm.population_statistics(population)
+    assert set(stats) == {"mean_tree_size", "max_tree_size", "mean_tree_depth", "max_tree_depth"}
+    assert stats["max_tree_size"] >= stats["mean_tree_size"] > 0

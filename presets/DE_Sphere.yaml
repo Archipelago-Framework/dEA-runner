@@ -1,0 +1,26 @@
+description: "DE/rand/1/bin on Sphere 10D."
+
+algorithm: de
+benchmark: sphere
+benchmark_params:
+  dimension: 10
+
+# Small, for a quick check that the runner works.
+evaluation_budget: 20000
+target_generations: 60
+num_islands: 5
+
+termination:
+  stagnation_generations: 20
+  max_generations: 500
+
+migration:
+  enabled: true
+  topology: ring
+  interval: 5
+  num_migrants: 3
+  selection: best
+  replacement: worst
+
+logging:
+  genome_mode: compact

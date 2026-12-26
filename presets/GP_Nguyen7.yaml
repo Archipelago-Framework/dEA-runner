@@ -1,0 +1,41 @@
+description: "Tree GP (Koza operators) on Nguyen-7 symbolic regression."
+
+algorithm: gp
+algorithm_params:
+  function_set: koza
+  min_init_depth: 2
+  max_init_depth: 6
+  max_depth: 17
+  tournament_size: 7
+  crossover_rate: 0.9
+  subtree_mutation_rate: 0.05
+  point_mutation_rate: 0.03
+  hoist_mutation_rate: 0.02
+  internal_node_bias: 0.9
+  parsimony_coefficient: 0.001  # affects selection, not the logged fitness
+  elitism: 2
+
+benchmark: nguyen7
+benchmark_params:
+  instance_seed: 1
+  metric: rmse
+
+evaluation_budget: 100000
+target_generations: 100
+num_islands: 5
+
+termination:
+  stagnation_generations: 30
+  target_fitness: 1.0e-6
+  max_generations: 1000
+
+migration:
+  enabled: true
+  topology: ring
+  interval: 10
+  num_migrants: 5
+  selection: best
+  replacement: worst
+
+logging:
+  genome_mode: full

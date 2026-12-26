@@ -1,0 +1,36 @@
+description: "Self-adaptive (mu,lambda)-ES on Schwefel 10D."
+
+algorithm: es
+algorithm_params:
+  selection: comma
+  offspring_per_parent: 7
+  sigma_mode: n_sigma
+  recombination: discrete
+  strategy_recombination: intermediate
+  rho: 2
+  initial_sigma_ratio: 0.1
+
+benchmark: schwefel
+benchmark_params:
+  dimension: 10
+
+evaluation_budget: 100000
+target_generations: 200
+num_islands: 5
+
+termination:
+  stagnation_generations: 40
+  max_generations: 2000
+
+migration:
+  enabled: true
+  topology: star
+  topology_params:
+    hub: 0
+  interval: 15
+  num_migrants: 3
+  selection: diverse
+  replacement: similar
+
+logging:
+  genome_mode: compact

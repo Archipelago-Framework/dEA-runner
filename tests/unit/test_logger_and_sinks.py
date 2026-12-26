@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import json
+import threading
+
+import pytest
+from pydantic import ValidationError
+
+from archipelago_logging import (
+    DiagnosticEvent,
+    EventLogger,
+    GenomeEncoding,
+    GenomePolicy,
+    IndividualIdMinter,
+    Operator,
+    RecordKind,
+    Sink,
+)
+
+
+def test_seq_stays_ordered_under_concurrent_emitters(logger, captured_lines):
+    def emit(count: int) -> None:
+        for _ in range(count):
+            logger.diagnostic("concurrent")
+
+    threads = [threading.Thread(target=emit, args=(50,)) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert [json.loads(line)["seq"] for line in captured_lines] == list(range(200))
+
+
+def test_eval_index_is_separate_from_seq_and_gap_free(logger, captured_lines):
+    policy = GenomePolicy()
+    minter = IndividualIdMinter(0)
+    for index in range(5):
+        logger.diagnostic("interleaved non-evaluation record")
+        logger.evaluation(
+            individual_id=minter.mint(0),
+            operator=Operator.INIT.value,
+            fitness=float(index),
+            generation=0,
+            genome=policy.encode(GenomeEncoding.REAL_VECTOR, [float(index)]),
+        )
+    records = [json.loads(line) for line in captured_lines]
+    evaluations = [r for r in records if r["type"] == "evaluation"]
+    assert [r["eval_index"] for r in evaluations] == list(range(5))
+    assert [r["seq"] for r in records] == list(range(10))
+    assert [r["type"] for r in records] == ["diagnostic", "evaluation"] * 5
+
+
+def test_envelope_defaults_can_be_overridden_per_call(logger, captured_lines):
+    logger.emit(DiagnosticEvent, message="about island 3", level="info", context={}, island_id=3)
+    record = json.loads(captured_lines[-1])
+    assert record["island_id"] == 3
+
+
+def test_a_rejected_event_leaves_no_gap_in_the_counters(logger, captured_lines):
+    genome = GenomePolicy().encode(GenomeEncoding.REAL_VECTOR, [1.0])
+    with pytest.raises(ValidationError):
+        logger.emit(DiagnosticEvent, level="info", context={})
+    with pytest.raises(ValidationError):
+        logger.evaluation(
+            individual_id="i00-g000000-n000000000",
+            operator="init",
+            fitness=1.0,
+            generation="not a generation",
+            genome=genome,
+        )
+    assert captured_lines == []
+    logger.emit(DiagnosticEvent, message="accepted", level="info", context={})
+    logger.evaluation(individual_id="i00-g000000-n000000000", operator="init", fitness=1.0, generation=0, genome=genome)
+    written = [json.loads(line) for line in captured_lines]
+    assert [record["seq"] for record in written] == [0, 1]
+    assert written[1]["eval_index"] == 0
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_a_non_finite_number_is_refused_at_write_time(logger, captured_lines, value):
+    genome = GenomePolicy().encode(GenomeEncoding.REAL_VECTOR, [1.0])
+    with pytest.raises(ValidationError, match="finite number"):
+        logger.evaluation(
+            individual_id="i00-g000000-n000000000",
+            operator="init",
+            fitness=value,
+            generation=0,
+            genome=genome,
+        )
+    assert captured_lines == []
+
+
+def test_every_record_is_filed_under_its_kind():
+    filed: list[tuple[str, RecordKind]] = []
+
+    class RecordingSink(Sink):
+        def write(self, line: str, kind: RecordKind) -> None:
+            filed.append((line, kind))
+
+    logger = EventLogger("run-x", "island:0", RecordingSink(), island_id=0)
+    logger.diagnostic("before")
+    logger.evaluation(
+        individual_id="i00-g000000-n000000000",
+        operator=Operator.INIT.value,
+        fitness=1.0,
+        generation=0,
+        genome=GenomePolicy().encode(GenomeEncoding.REAL_VECTOR, [1.0]),
+    )
+    assert [(json.loads(line)["type"], kind) for line, kind in filed] == [
+        ("diagnostic", RecordKind.EVENT),
+        ("evaluation", RecordKind.ROW),
+    ]

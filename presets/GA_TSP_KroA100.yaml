@@ -1,0 +1,38 @@
+description: "Permutation GA (OX + inversion) on TSPLIB kroA100 (100 cities)."
+
+algorithm: ga
+algorithm_params:
+  representation: permutation
+  selection: tournament
+  tournament_size: 5
+  crossover: order
+  crossover_rate: 0.9
+  mutation: inversion
+  mutation_rate: 0.3
+  elitism: 2
+
+benchmark: tsp
+benchmark_params:
+  instance_file: data/tsp/kroA100.tsp
+
+evaluation_budget: 100000
+target_generations: 250
+num_islands: 5
+
+termination:
+  stagnation_generations: 100
+  max_generations: 5000
+  target_fitness: 21282.0  # the known optimum
+
+migration:
+  enabled: true
+  topology: ring
+  interval: 20
+  num_migrants: 5
+  selection: best
+  replacement: worst
+  phase_jitter: 4
+
+logging:
+  genome_mode: compact
+  genome_precision_decimals: 4

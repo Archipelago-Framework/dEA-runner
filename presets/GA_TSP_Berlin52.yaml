@@ -1,0 +1,36 @@
+description: "Permutation GA (OX + inversion) on TSPLIB berlin52 (52 cities)."
+
+algorithm: ga
+algorithm_params:
+  representation: permutation
+  selection: tournament
+  tournament_size: 5
+  crossover: order
+  crossover_rate: 0.9
+  mutation: inversion
+  mutation_rate: 0.3
+  elitism: 2
+
+benchmark: tsp
+benchmark_params:
+  instance_file: data/tsp/berlin52.tsp
+
+evaluation_budget: 100000
+target_generations: 300
+num_islands: 5
+
+termination:
+  stagnation_generations: 60
+  target_fitness: 7542.0  # the known optimum
+  max_generations: 3000
+
+migration:
+  enabled: true
+  topology: lattice
+  interval: 30
+  num_migrants: 4
+  selection: best
+  replacement: worst
+
+logging:
+  genome_mode: compact
