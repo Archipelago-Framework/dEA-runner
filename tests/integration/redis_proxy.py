@@ -1,5 +1,3 @@
-"""TCP relay for testing Redis connection failures during a transaction."""
-
 from __future__ import annotations
 
 import socket
@@ -16,23 +14,16 @@ def _close(*sockets: socket.socket) -> None:
 
 
 class _Link:
-    """One relayed connection, and how its next transaction is severed."""
-
     def __init__(self, client: socket.socket, upstream: socket.socket) -> None:
         self.client = client
         self.upstream = upstream
         self.sever: str | None = None
 
 
+# Relays TCP to Redis and can sever the next transaction in one of three ways.
+# lose_next_request drops it before Redis sees it, and lose_next_reply drops Redis's answer.
+# strand_next leaves Redis holding it on a silent connection, as in a network partition.
 class SeveringProxy:
-    """Relays TCP to Redis, and can sever the next transaction in one of three ways.
-
-    ``lose_next_request``: the EXEC is dropped and the connection closed, so Redis never runs it.
-    ``lose_next_reply``: Redis runs it, and the connection closes before the reply gets back.
-    ``strand_next``: the transaction reaches Redis and the connection goes silent without closing
-    on Redis's side, as in a network partition, so Redis holds it until the connection is killed.
-    """
-
     _EXEC = b"*1\r\n$4\r\nEXEC\r\n"
 
     def __init__(self, upstream_port: int) -> None:

@@ -1,5 +1,3 @@
-"""Evaluation, generation and migration records."""
-
 from __future__ import annotations
 
 from typing import Any, Literal
@@ -10,8 +8,6 @@ from .base import IslandEvent
 
 
 class EvaluationEvent(IslandEvent):
-    """One individual was evaluated. The atomic unit of the whole format."""
-
     type: Literal["evaluation"] = "evaluation"
     individual_id: str = Field(description="Globally unique within the run. See archipelago_logging.ids.")
     parent_ids: list[str] = Field(
@@ -43,10 +39,10 @@ class EvaluationEvent(IslandEvent):
         description="GP only. Exact values for constants rounded in genome_repr, indexed by zero-based constant occurrence in the prefix tree.",
     )
 
+    # The analysis positions individuals by their genome, so a row without one is useless.
     @field_validator("genome_repr")
     @classmethod
     def _genome_body_present(cls, value: Any) -> Any:
-        """Reject a row without a genome body: the clustering module positions rows by it."""
         if value is None or value == "" or (isinstance(value, (list, dict)) and not value):
             raise ValueError("every evaluation row must carry a genome body")
         return value
@@ -65,15 +61,13 @@ class EvaluationEvent(IslandEvent):
 
 
 class GenerationEndEvent(IslandEvent):
-    """Per-generation summary so downstream need not replay every evaluation."""
-
     type: Literal["generation_end"] = "generation_end"
     best_fitness: float
     mean_fitness: float
     worst_fitness: float
     median_fitness: float
     std_fitness: float
-    maximising: bool = Field(description="Orientation of `fitness`. Recorded.")
+    maximising: bool = Field(description="True when a larger `fitness` is better.")
     best_individual_id: str | None = None
     best_genome_hash: str | None = None
     best_so_far_fitness: float | None = Field(default=None, description="Island best across all generations to date, not just this one.")
@@ -102,8 +96,6 @@ class GenerationEndEvent(IslandEvent):
 
 
 class MigrationSendEvent(IslandEvent):
-    """Migrants left the source island. Emitted by the source island."""
-
     type: Literal["migration_send"] = "migration_send"
     migration_id: str = Field(description="Join key linking this to its migration_arrive.")
     source_island: int
@@ -123,8 +115,6 @@ class MigrationSendEvent(IslandEvent):
 
 
 class MigrationArriveEvent(IslandEvent):
-    """Migrants were integrated into the destination island's population."""
-
     type: Literal["migration_arrive"] = "migration_arrive"
     migration_id: str
     source_island: int
@@ -134,7 +124,7 @@ class MigrationArriveEvent(IslandEvent):
     pre_migration_best_individual_id: str | None = Field(default=None, description="Receiver's population leader immediately before this delivery.")
     origin_individual_ids: list[str] = Field(description="Ids the migrants carried on the source island.")
     arrived_individual_ids: list[str] = Field(
-        description="New ids minted on arrival. A migrant is a distinct individual at its destination -- it has its own evaluation record there -- so it gets its own id, and origin_individual_ids carries the cross-island...",
+        description="New ids minted on arrival. A migrant is a distinct individual at its destination -- it has its own evaluation record there -- so it gets its own id, and origin_individual_ids carries the link back to the source island.",
     )
     replaced_individual_ids: list[str] = Field(
         default_factory=list,

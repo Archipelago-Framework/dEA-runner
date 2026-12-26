@@ -1,5 +1,3 @@
-"""Docker backend: each island is its own container, created per run."""
-
 from __future__ import annotations
 
 import os
@@ -12,21 +10,12 @@ import docker.errors
 from .config import ISLAND_CONFIG_ENV
 from .settings import ServiceSettings
 
-__all__ = [
-    "DockerBackend",
-    "DockerUnavailable",
-    "IslandSpec",
-    "MASTER_CONTAINER_NAME_ENV",
-]
-
+# Set by the Runner service when it starts the master in a container.
 MASTER_CONTAINER_NAME_ENV = "MASTER_CONTAINER_NAME"
-"""Names the run's master container, when the Runner service started the master in one."""
 
 
 @dataclass
 class IslandSpec:
-    """Everything one island container needs to start."""
-
     island_id: int
     run_id: str
     config_json: str
@@ -35,12 +24,10 @@ class IslandSpec:
 
 
 class DockerUnavailable(RuntimeError):
-    """Raised when the Docker SDK or daemon is not usable."""
+    pass
 
 
 class DockerBackend:
-    """Runs each island in its own container."""
-
     name = "docker"
 
     def __init__(self, *, run_id: str, settings: ServiceSettings) -> None:
@@ -70,7 +57,6 @@ class DockerBackend:
         self._master_networks: list[str] = []
 
     def prepare(self) -> None:
-        """Check the island image exists, then make the run's network ready."""
         try:
             self.client.images.get(self.image)
         except docker.errors.ImageNotFound:
@@ -82,12 +68,10 @@ class DockerBackend:
     MASTER_ALIAS = "archipelago-master"
 
     def _ensure_network(self) -> None:
-        """Decide where the islands live, so that they can reach the master and Redis."""
         master = self._own_container()
 
         if master is not None and master.attrs["HostConfig"]["NetworkMode"] != "host":
-            # Islands also join every network the master is on, so they reach Redis at the
-            # address the master uses.
+            # Islands join the master's networks to reach Redis at the same address.
             self._master_networks = sorted(master.attrs["NetworkSettings"]["Networks"])
             self._created_network = self.client.networks.create(self.island_network, driver="bridge", labels=self.labels)
             self._attach_master(master)
@@ -95,7 +79,6 @@ class DockerBackend:
             self.island_network = "host"
 
     def _attach_master(self, container: Any) -> None:
-        """Join the islands' network, so they can reach us by name."""
         try:
             self.client.networks.get(self.island_network).connect(container.id, aliases=[self.MASTER_ALIAS])
         except Exception as exc:
@@ -105,13 +88,8 @@ class DockerBackend:
         self._master_container = container
         self.master_alias = self.MASTER_ALIAS
 
+    # Returns None when the master runs on the host.
     def _own_container(self) -> Any | None:
-        """The master's own container, or None when the master runs on the host.
-
-        The Runner service names the container when it starts a master in one. A master in a
-        container on the host's network is treated like one on the host: its islands share that
-        network too.
-        """
         name = os.environ.get(MASTER_CONTAINER_NAME_ENV)
         if name is None:
             return None
@@ -120,13 +98,12 @@ class DockerBackend:
         except Exception as exc:
             raise DockerUnavailable(f"cannot find the master's own container {name!r}: {exc}") from exc
 
+    # Also the island's node_id in the log.
     @staticmethod
     def container_name(run_id: str, island_id: int) -> str:
-        """This island's container name, and its ``node_id`` in the log."""
         return f"archipelago-{run_id[-8:]}-island-{island_id:02d}"
 
     def launch(self, spec: IslandSpec) -> str:
-        """Create and start one island's container."""
         command = [
             "--run-id",
             spec.run_id,
@@ -163,25 +140,20 @@ class DockerBackend:
         container.start()
         return container_name
 
-    def exit_report(self, island_id: int, tail: int = 40) -> dict[str, Any]:
-        """An island container's exit code and the last lines of its output.
-
-        Read before :meth:`cleanup` removes the container, so a failure that never reached the
-        master (a crash before the island could say goodbye) is still explained.
-        """
+    # Read before cleanup removes the container, so a crash before the goodbye is still explained.
+    def exit_report(self, island_id: int) -> dict[str, Any]:
         container = self._containers.get(island_id)
         if container is None:
             return {"exit_code": None, "log_tail": "no container was created for this island"}
         try:
             container.reload()
             exit_code = container.attrs.get("State", {}).get("ExitCode")
-            log_tail = container.logs(tail=tail).decode("utf-8", errors="replace")
+            log_tail = container.logs(tail=40).decode("utf-8", errors="replace")
         except Exception as exc:
             return {"exit_code": None, "log_tail": f"could not read the container: {exc}"}
         return {"exit_code": exit_code, "log_tail": log_tail.strip()}
 
     def running_islands(self) -> list[int]:
-        """Poll the island containers and return the IDs still running."""
         result: list[int] = []
         for island_id, container in self._containers.items():
             try:
@@ -198,7 +170,6 @@ class DockerBackend:
         return result
 
     def signal_all(self, signal: str = "SIGTERM") -> None:
-        """Send a signal to every island container still running, without waiting."""
         for container in self._containers.values():
             try:
                 container.kill(signal=signal)
@@ -206,7 +177,6 @@ class DockerBackend:
                 pass  # it has exited, or Docker didn't answer and the island hears the stop on its next heartbeat
 
     def kill(self, island_ids: list[int]) -> None:
-        """Kill these islands' containers now."""
         for island_id in island_ids:
             container = self._containers.get(island_id)
             if container is None:
@@ -217,7 +187,6 @@ class DockerBackend:
                 pass
 
     def cleanup(self) -> None:
-        """Remove the run's containers and the network created for it."""
         for container in self._containers.values():
             try:
                 container.remove(force=True)
@@ -241,7 +210,6 @@ class DockerBackend:
             self._created_network = None
 
     def describe(self) -> dict[str, Any]:
-        """Backend facts recorded in run_start."""
         return {
             "backend": self.name,
             "image": self.image,

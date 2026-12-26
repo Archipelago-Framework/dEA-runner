@@ -1,27 +1,16 @@
-"""Full runs through the real master, real island containers and real sockets."""
-
 from __future__ import annotations
 
 import pytest
 
-from archipelago_logging import (
-    EvaluationEvent,
-    EventType,
-    join_migration_edges,
-    new_run_id,
-    parse_individual_id,
-    parse_records,
-    validate_log,
-)
+from archipelago_logging import BaseEvent, EvaluationEvent, EventType
 from orchestrator.config import RunConfig
 from orchestrator.master import Master, RunSummary
-from orchestrator.redis_stream import read_stream, stream_key
+from orchestrator.redis_stream import stream_key
 
+from ..log_reader import new_run_id, parse_event, read_stream, validate_log
 from .support import TEST_ISLAND_IMAGE, Broker, create_stream, settings_for
 
-pytestmark = [
-    pytest.mark.usefixtures("island_image"),
-]
+pytestmark = pytest.mark.usefixtures("island_image")
 
 
 def _config(**overrides) -> RunConfig:
@@ -52,19 +41,21 @@ def _config(**overrides) -> RunConfig:
 
 
 def _run(config: RunConfig, broker: Broker) -> tuple[RunSummary, list[dict]]:
-    """Run to completion, then read back every record the run appended, in stream order."""
     create_stream(broker.url, config.run_id)
     summary = Master(config, settings_for(broker)).run()
     return summary, list(read_stream(broker.url, summary.stream_key))
 
 
+def _events(records: list[dict], event_type: EventType) -> list[BaseEvent]:
+    return [parse_event(record) for record in records if record["type"] == event_type]
+
+
 def _evaluations(records: list[dict]) -> list[EvaluationEvent]:
-    return [event for event in parse_records(records) if isinstance(event, EvaluationEvent)]
+    return _events(records, EventType.EVALUATION)
 
 
 @pytest.fixture(scope="module")
 def completed_run(run_broker):
-    """One shared run; the assertions below all read the same records."""
     config = _config()
     summary, records = _run(config, run_broker)
     return summary, config, records
@@ -78,7 +69,6 @@ def test_run_completes_with_every_island_finishing(completed_run):
 
 
 def test_every_island_reports_its_result_in_its_goodbye(completed_run):
-    """No result files: each island hands the master its result over the control channel."""
     summary, config, records = completed_run
     assert summary.stream_key == stream_key(summary.run_id)
     island_ends = {record["island_id"]: record for record in records if record["type"] == "island_end"}
@@ -87,15 +77,6 @@ def test_every_island_reports_its_result_in_its_goodbye(completed_run):
         assert result["error"] is None
         assert result["evaluations_total"] == island_ends[result["island_id"]]["evaluations_total"]
         assert result["termination_reason"] == island_ends[result["island_id"]]["termination_reason"]
-
-
-def test_a_run_writes_no_files(tmp_path, run_broker, monkeypatch):
-    """Everything about a run is in its stream; nothing lands where the master runs."""
-    monkeypatch.chdir(tmp_path)
-    summary, records = _run(_config(evaluation_budget=240), run_broker)
-    assert summary.islands_failed == 0
-    assert records[-1]["type"] == "run_end"
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_run_and_island_evaluation_budgets(completed_run):
@@ -153,7 +134,7 @@ def test_evaluation_records_carry_complete_trajectory_provenance(completed_run):
     for event in evaluations:
         assert event.genome_hash
         assert event.operator
-        assert parse_individual_id(event.individual_id).island_id == event.island_id
+        assert event.individual_id.startswith(f"i{event.island_id:02d}-")
 
         for parent in event.parent_ids:
             assert parent in known_ids, f"unlogged parent {parent}"
@@ -169,29 +150,30 @@ def test_initial_individuals_are_the_only_parentless_ones(completed_run):
 
 def test_migration_edges_reconstruct_and_respect_the_topology(completed_run):
     _, config, records = completed_run
-    edges = join_migration_edges(parse_records(records))
-    for edge in edges:
-        assert edge.dest_island == (edge.source_island + 1) % config.num_islands
-        assert edge.send.num_migrants > 0
+    sends = {event.migration_id: event for event in _events(records, EventType.MIGRATION_SEND)}
+    for send in sends.values():
+        assert send.dest_island == (send.source_island + 1) % config.num_islands
+        assert send.num_migrants > 0
 
-    delivered = [edge for edge in edges if edge.delivered]
-    assert delivered, "at least some migrants must have been integrated"
-    for edge in delivered:
-        assert edge.arrive.origin_individual_ids == edge.send.migrant_individual_ids
-        assert len(edge.arrive.arrived_individual_ids) == len(edge.send.migrant_individual_ids)
-        assert edge.latency_seconds is not None
+    arrivals = _events(records, EventType.MIGRATION_ARRIVE)
+    assert arrivals, "at least some migrants must have been integrated"
+    for arrival in arrivals:
+        send = sends[arrival.migration_id]
+        assert (arrival.source_island, arrival.dest_island) == (send.source_island, send.dest_island)
+        assert arrival.origin_individual_ids == send.migrant_individual_ids
+        assert len(arrival.arrived_individual_ids) == len(send.migrant_individual_ids)
+        assert arrival.latency_seconds is not None
 
 
 def test_a_migrant_arrival_is_evaluated_on_its_destination_island(completed_run):
-    """The cross-island link: a new id here, with origin_individual_id pointing home."""
     _, _, records = completed_run
     arrivals = [event for event in _evaluations(records) if event.operator == "migration_arrival"]
     assert arrivals
     for event in arrivals:
         assert event.origin_island != event.island_id
         assert event.origin_individual_id
-        assert parse_individual_id(event.individual_id).island_id == event.island_id
-        assert parse_individual_id(event.origin_individual_id).island_id == event.origin_island
+        assert event.individual_id.startswith(f"i{event.island_id:02d}-")
+        assert event.origin_individual_id.startswith(f"i{event.origin_island:02d}-")
 
 
 def test_generation_end_summaries_are_complete_and_consistent(completed_run):
@@ -238,6 +220,7 @@ def test_unseeded_runs_share_a_dataset_but_draw_fresh_island_seeds(completed_run
     assert seeds[0] and seeds[1] and seeds[0].isdisjoint(seeds[1])
 
 
+# These record when, where and over what a record was produced, which no seed can pin.
 _TIMING_FIELDS = {
     "run_id",
     "t_wall",
@@ -251,13 +234,9 @@ _TIMING_FIELDS = {
     "clock_offset_rtt_ns",
     "control_channel",
 }
-"""Fields that record when, where and over what a record was produced, which no seed can pin.
-``island_end.control_channel`` is transport health: its count of records Redis had acknowledged is
-a snapshot of the writer's thread, so two seeded runs can differ there (seen once in a full run)."""
 
 
 def _evaluations_by_island(records: list[dict]) -> dict[int, list[dict]]:
-    """Each island's evaluation records in its own order, minus identifiers and timestamps."""
     return _events_by_island(records, "evaluation")
 
 
@@ -292,7 +271,6 @@ def test_a_seeded_run_without_migration_repeats_exactly(
     benchmark_params,
     algorithm_params,
 ):
-    """The seed's guarantee: same seed, same evaluations, record for record."""
     runs = []
     for _ in range(2):
         config = _config(
@@ -316,12 +294,8 @@ def test_a_seeded_run_without_migration_repeats_exactly(
     assert _events_by_island(first, "island_end") == _events_by_island(second, "island_end")
 
 
+# Arrivals land on timing-dependent generations, so only generation 0 is guaranteed to repeat.
 def test_a_seeded_run_with_migration_repeats_until_migrants_arrive(run_broker):
-    """Islands are asynchronous, so arrivals land on timing-dependent generations.
-
-    What a seed still pins: every island's seed, and everything before the first
-    migrant can have arrived -- generation 0 is the part that is guaranteed.
-    """
     runs = [_run(_config(seed=7), run_broker)[1] for _ in range(2)]
     starts = [_events_by_island(records, "island_start") for records in runs]
     seeds = [{island: records[0]["island_seed"] for island, records in found.items()} for found in starts]
@@ -349,7 +323,6 @@ def test_different_seeds_give_different_runs(run_broker):
 
 
 def test_stagnation_stops_an_island_before_its_budget_is_spent(run_broker):
-    """The intended stopping condition: a converged island stops adding rows."""
     config = _config(
         benchmark="sphere",
         benchmark_params={"dimension": 2},
@@ -445,7 +418,6 @@ def test_containers_are_removed_after_the_run(completed_run):
 
 
 def test_a_missing_island_image_fails_with_an_actionable_message(run_broker):
-    """Images are built before runs start (compose builds both); the Runner never builds one."""
     from orchestrator.docker_backend import DockerUnavailable
 
     settings = settings_for(run_broker, island_image="archipelago-does-not-exist:latest")

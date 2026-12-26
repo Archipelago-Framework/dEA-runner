@@ -1,5 +1,3 @@
-"""Transfer migrants and record the effect of each delivery on the population."""
-
 from __future__ import annotations
 
 import json
@@ -27,7 +25,6 @@ class Dispatch:
 def dispatch_migrants(
     algorithm: Algorithm, policy: MigrationConfig, control: ControlClient, population: list[Individual], generation: int
 ) -> Dispatch | None:
-    """Return the selected positions and dispatch records so the island can account for each transfer."""
     ctx = algorithm.ctx
     indices = select_migrants(
         policy.selection,
@@ -63,7 +60,6 @@ def dispatch_migrants(
 def integrate_delivery(
     algorithm: Algorithm, policy: MigrationConfig, population: list[Individual], generation: int, delivery: dict[str, Any], clock_offset_ns: int
 ) -> int:
-    """Re-evaluate arrivals locally and record the leader before this delivery."""
     ctx = algorithm.ctx
     incoming: list[Individual] = []
     for payload, origin_id in zip(delivery.get("migrants") or [], delivery.get("individual_ids") or []):

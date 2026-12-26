@@ -1,5 +1,3 @@
-"""Island and run results, including the summaries written to the log."""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -11,8 +9,6 @@ from archipelago_logging import SinkStats
 
 @dataclass
 class IslandResult:
-    """What the island loop returns to whoever launched it."""
-
     island_id: int
     termination_reason: str
     generations_completed: int
@@ -32,7 +28,6 @@ class IslandResult:
     error: str | None = None
 
     def end_fields(self, stats: SinkStats) -> dict[str, Any]:
-        """The ``island_end`` record: the result, plus how the island's writer fared."""
         fields = asdict(self)
         fields.pop("island_id")
         fields.pop("error")
@@ -50,8 +45,6 @@ class IslandResult:
 
 @dataclass
 class RunSummary:
-    """Everything a caller needs to know about a finished run."""
-
     run_id: str
     stream_key: str
     termination_reason: str
@@ -66,11 +59,9 @@ class RunSummary:
     per_island: dict[str, Any] = field(default_factory=dict)
     island_results: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
-    """Why the run failed, readable by a person; None unless ``termination_reason`` is error or time_limit; the same text as ``run_end.error``."""
 
 
 def failure_text(failure: Exception | None, failed_islands: list[dict[str, Any]]) -> str:
-    """The run's error for a person: what the master hit, then why each failed island failed."""
     parts = []
     if failure is not None:
         parts.append(f"run failed: {type(failure).__name__}: {failure}")
@@ -81,7 +72,6 @@ def failure_text(failure: Exception | None, failed_islands: list[dict[str, Any]]
 
 
 def algorithm_summary(algorithm: Algorithm, population: list[Individual]) -> dict[str, Any]:
-    """Per-algorithm end-of-run facts, where the algorithm offers any."""
     summary: dict[str, Any] = {}
     statistics = getattr(algorithm, "population_statistics", None)
     if callable(statistics) and population:
@@ -102,8 +92,8 @@ def algorithm_summary(algorithm: Algorithm, population: list[Individual]) -> dic
     return summary
 
 
+# The first island wins ties.
 def global_best(island_results: list[dict[str, Any]], maximising: bool) -> tuple[float | None, int | None, str | None, Any]:
-    """Return the winning fitness, island, genome hash and genome. The first island wins ties."""
     best_fitness: float | None = None
     best_island: int | None = None
     best_hash: str | None = None
@@ -124,7 +114,6 @@ def global_best(island_results: list[dict[str, Any]], maximising: bool) -> tuple
 
 
 def add_island_results(per_island: dict[str, Any], island_results: list[dict[str, Any]]) -> None:
-    """Add final results to the master's existing per-island control statistics."""
     for result in island_results:
         key = str(result.get("island_id"))
         if key in per_island:

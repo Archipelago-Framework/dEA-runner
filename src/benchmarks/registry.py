@@ -1,5 +1,3 @@
-"""Name -> problem-factory registry."""
-
 from __future__ import annotations
 
 import functools
@@ -12,17 +10,9 @@ from .knapsack import Knapsack
 from .symbolic import REAL_REGRESSION_DATASETS, SYMBOLIC_BENCHMARKS, SymbolicRegression
 from .tsp import TSP
 
-__all__ = [
-    "register",
-    "create_problem",
-    "available_benchmarks",
-    "benchmark_domain",
-    "BenchmarkNotFound",
-]
-
 
 class BenchmarkNotFound(KeyError, ValueError):
-    """Raised when a config names a benchmark that is not registered."""
+    pass
 
 
 _REGISTRY: dict[str, Callable[..., Problem]] = {}
@@ -30,7 +20,6 @@ _DOMAINS: dict[str, Domain] = {}
 
 
 def register(name: str, factory: Callable[..., Problem], domain: Domain) -> None:
-    """Register ``factory`` under ``name``."""
     key = name.lower()
     if key in _REGISTRY:
         raise ValueError(f"benchmark {name!r} is already registered")
@@ -43,7 +32,6 @@ def available_benchmarks() -> dict[str, str]:
 
 
 def benchmark_domain(name: str) -> Domain:
-    """Domain of a registered benchmark, without instantiating it."""
     key = name.lower()
     if key not in _DOMAINS:
         raise BenchmarkNotFound(f"unknown benchmark {name!r}; available: {sorted(_REGISTRY)}")
@@ -73,7 +61,6 @@ def accepted_parameters(name: str) -> set[str] | None:
 
 
 def create_problem(name: str, params: dict[str, Any] | None = None) -> Problem:
-    """Instantiate a registered benchmark."""
     key = name.lower()
     if key not in _REGISTRY:
         raise BenchmarkNotFound(f"unknown benchmark {name!r}; available: {sorted(_REGISTRY)}")

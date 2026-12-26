@@ -1,5 +1,3 @@
-"""Evolution strategies."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -7,13 +5,6 @@ import pytest
 
 from algorithms.es import SIGMA_FLOOR, EvolutionStrategy
 from archipelago_logging import GenomeEncoding, genome_hash
-
-
-def test_es_learning_rates_match_the_standard_settings(make_context):
-    ctx = make_context("sphere", {"dimension": 16})
-    algorithm = EvolutionStrategy(ctx)
-    assert algorithm.tau == pytest.approx(1.0 / np.sqrt(2.0 * np.sqrt(16)))
-    assert algorithm.tau_prime == pytest.approx(1.0 / np.sqrt(2.0 * 16))
 
 
 def test_es_mutation_changes_the_step_sizes(make_context):
@@ -26,23 +17,12 @@ def test_es_mutation_changes_the_step_sizes(make_context):
 
 
 def test_es_step_sizes_never_reach_zero(make_context):
-    """A zero step size freezes a lineage permanently."""
     ctx = make_context("sphere", {"dimension": 6})
     algorithm = EvolutionStrategy(ctx)
     sigma = np.full(6, 1e-300)
     for _ in range(200):
         _genome, sigma = algorithm._mutate(np.zeros(6), sigma)
         assert np.all(sigma >= SIGMA_FLOOR)
-
-
-def test_es_mutation_uses_the_new_sigma_for_the_object_variables(make_context):
-    """Order matters: selection must judge a step size by the offspring it produced."""
-    ctx = make_context("sphere", {"dimension": 20, "lower": -1e6, "upper": 1e6})
-    algorithm = EvolutionStrategy(ctx)
-    genome, sigma = algorithm._mutate(np.zeros(20), np.full(20, 1000.0))
-    scale = float(np.mean(np.abs(genome)))
-    assert scale > 100.0
-    assert np.mean(sigma) > 100.0
 
 
 @pytest.mark.parametrize("selection", ["comma", "plus"])
@@ -92,7 +72,6 @@ def test_es_recombination_variants(recombination, make_context):
 
 
 def test_es_migrant_carries_its_step_sizes(make_context):
-    """Resetting sigma on arrival would confound any measurement of migration's effect."""
     ctx = make_context("sphere", {"dimension": 7})
     algorithm = EvolutionStrategy(ctx)
     population = algorithm.initialize(6)

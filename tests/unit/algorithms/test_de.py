@@ -1,5 +1,3 @@
-"""Differential evolution."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -29,7 +27,6 @@ def test_de_rejects_a_population_too_small_for_its_strategy(make_context):
 
 
 def test_de_binomial_crossover_always_takes_at_least_one_donor_component(make_context):
-    """The forced j_rand index; without it a trial can equal its target exactly."""
     ctx = make_context("sphere", {"dimension": 20})
     algorithm = DifferentialEvolution(ctx, cr=0.0)
     target = np.zeros(20)
@@ -89,7 +86,6 @@ def test_de_selection_is_greedy_and_never_worsens_the_population(make_context):
 
 
 def test_de_records_the_full_differential_provenance(make_context):
-    """A trial has four parents; recording only the target erases DE's structure."""
     ctx = make_context("sphere", {"dimension": 5})
     algorithm = DifferentialEvolution(ctx, strategy="rand/1")
     population = algorithm.initialize(10)

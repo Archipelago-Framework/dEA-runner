@@ -1,5 +1,3 @@
-"""Symbolic-regression benchmarks for Genetic Programming."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,14 +6,6 @@ from typing import Any, Callable
 import numpy as np
 
 from .base import REPOSITORY_ROOT, ProblemEvaluation, RegressionProblem, resolve_instance_path
-
-__all__ = [
-    "SymbolicRegression",
-    "SYMBOLIC_BENCHMARKS",
-    "REAL_REGRESSION_DATASETS",
-    "load_regression_table",
-    "INVALID_FITNESS",
-]
 
 INVALID_FITNESS = 1e12
 
@@ -97,7 +87,6 @@ SYMBOLIC_BENCHMARKS: dict[str, dict[str, Any]] = {
         "sampler": lambda rng: _grid(-5.0, 5.0, 0.4, 2),
         "variables": ["x", "y"],
         "formula": "1/(1 + x^-4) + 1/(1 + y^-4)",
-        "deterministic_sample": True,
     },
     "keijzer6": {
         "target": lambda x: np.array([float(np.sum(1.0 / np.arange(1, int(value) + 1))) for value in x[:, 0]]),
@@ -105,7 +94,6 @@ SYMBOLIC_BENCHMARKS: dict[str, dict[str, Any]] = {
         "test_sampler": lambda rng: np.arange(1, 121, dtype=float).reshape(-1, 1),
         "variables": ["x"],
         "formula": "sum_{i=1}^{x} 1/i",
-        "deterministic_sample": True,
     },
     "korns1": {
         "target": lambda x: 1.57 + 24.3 * x[:, 3],
@@ -120,40 +108,26 @@ def load_regression_table(
     path: str | Path,
     target_column: str | int = -1,
     max_rows: int | None = None,
-    delimiter: str | None = None,
-    has_header: bool | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    """Load a numeric regression table from a delimited text file."""
     path = resolve_instance_path(path, what="regression dataset")
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = [line.strip() for line in text.replace("\r\n", "\n").split("\n") if line.strip()]
     if not lines:
         raise ValueError(f"{path}: empty regression table")
 
-    if delimiter is None:
-        first = lines[0]
-        if "\t" in first:
-            delimiter = "\t"
-        elif "," in first:
-            delimiter = ","
-        else:
-            delimiter = None
+    delimiter = next((mark for mark in ("\t", ",") if mark in lines[0]), None)
 
     def split(line: str) -> list[str]:
-        """Split one line on commas, semicolons or whitespace."""
-        return line.split(delimiter) if delimiter else line.split()
+        return line.split(delimiter)
 
     def is_numeric(fields: list[str]) -> bool:
-        """True when every field on the line parses as a float."""
         try:
             [float(field) for field in fields]
             return True
         except ValueError:
             return False
 
-    if has_header is None:
-        has_header = not is_numeric(split(lines[0]))
-
+    has_header = not is_numeric(split(lines[0]))
     header = split(lines[0]) if has_header else None
     body = lines[1:] if has_header else lines
     if max_rows is not None:
@@ -213,8 +187,6 @@ REAL_REGRESSION_DATASETS: dict[str, dict[str, Any]] = {
 
 
 class SymbolicRegression(RegressionProblem):
-    """Fit a target function from sampled points, scored by an error metric."""
-
     maximising = False
     known_optimum = 0.0
 
@@ -287,7 +259,6 @@ class SymbolicRegression(RegressionProblem):
         self.formula = formula
 
     def score(self, y_true: np.ndarray, y_pred: np.ndarray) -> float:
-        """Error of ``y_pred`` against ``y_true`` under this problem's metric."""
         residual = np.asarray(y_pred, dtype=float) - y_true
         if self.metric == "mae":
             return float(np.mean(np.abs(residual)))
@@ -295,7 +266,6 @@ class SymbolicRegression(RegressionProblem):
         return float(np.sqrt(mean_square)) if self.metric == "rmse" else mean_square
 
     def evaluate_predictions(self, y_pred: np.ndarray) -> ProblemEvaluation:
-        """Score a prediction vector directly, without going through a predictor."""
         predictions = np.asarray(y_pred, dtype=float)
         if predictions.shape != self.y.shape or not np.all(np.isfinite(predictions)):
             return ProblemEvaluation(
@@ -310,7 +280,6 @@ class SymbolicRegression(RegressionProblem):
         return ProblemEvaluation(fitness=error, objective=error, feasible=True, constraint_violation=0.0)
 
     def evaluate(self, genome: Callable[[np.ndarray], np.ndarray]) -> ProblemEvaluation:
-        """Evaluate a predictor callable on the training set."""
         try:
             with np.errstate(all="ignore"):
                 predictions = np.asarray(genome(self.x), dtype=float)
@@ -321,7 +290,6 @@ class SymbolicRegression(RegressionProblem):
         return self.evaluate_predictions(predictions)
 
     def evaluate_test(self, genome: Callable[[np.ndarray], np.ndarray]) -> float | None:
-        """Held-out error, or ``None`` when the benchmark defines no test set."""
         if self.test_x is None or self.test_y is None:
             return None
         try:
@@ -347,5 +315,4 @@ class SymbolicRegression(RegressionProblem):
         }
 
     def describe(self) -> dict[str, Any]:
-        """Instance facts recorded in island_start.benchmark_params."""
         return {**super().describe(), "formula": self.formula, "metric": self.metric}

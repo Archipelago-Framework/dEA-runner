@@ -1,5 +1,3 @@
-"""Selection, crossover and mutation for binary and permutation genomes."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -12,7 +10,6 @@ def tournament_selection(
     maximising: bool,
     count: int,
 ) -> np.ndarray:
-    """Tournament selection with replacement: sample ``k``, take the best."""
     population_size = fitnesses.size
     contenders = rng.integers(0, population_size, size=(count, tournament_size))
     contender_fitnesses = fitnesses[contenders]
@@ -28,7 +25,6 @@ def linear_rank_selection(
     maximising: bool,
     count: int,
 ) -> np.ndarray:
-    """Linear ranking selection."""
     population_size = fitnesses.size
     if population_size < 2:
         return np.zeros(count, dtype=int)
@@ -47,7 +43,6 @@ def linear_rank_selection(
 
 
 def one_point_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Single-point crossover."""
     length = parent_a.size
     if length < 2:
         return parent_a.copy(), parent_b.copy()
@@ -59,7 +54,6 @@ def one_point_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.rand
 
 
 def two_point_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Two-point crossover."""
     length = parent_a.size
     if length < 3:
         return one_point_crossover(parent_a, parent_b, rng)
@@ -73,7 +67,6 @@ def two_point_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.rand
 def uniform_crossover(
     parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.Generator, swap_probability: float = 0.5
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Uniform crossover: each locus is independently swapped with probability p."""
     mask = rng.random(parent_a.size) < swap_probability
     child_a, child_b = parent_a.copy(), parent_b.copy()
     child_a[mask] = parent_b[mask]
@@ -82,7 +75,6 @@ def uniform_crossover(
 
 
 def bit_flip_mutation(genome: np.ndarray, rate: float, rng: np.random.Generator) -> np.ndarray:
-    """Independent per-bit flip."""
     mutant = genome.copy()
     flips = rng.random(genome.size) < rate
     mutant[flips] ^= 1
@@ -90,10 +82,7 @@ def bit_flip_mutation(genome: np.ndarray, rate: float, rng: np.random.Generator)
 
 
 def order_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Order crossover (OX)."""
-
     def build(primary: np.ndarray, secondary: np.ndarray, start: int, end: int) -> np.ndarray:
-        """Fill one child: the donor slice, then the other parent's order."""
         length = primary.size
         child = np.full(length, -1, dtype=int)
         child[start:end] = primary[start:end]
@@ -115,10 +104,7 @@ def order_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.G
 
 
 def partially_mapped_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Partially mapped crossover (PMX)."""
-
     def build(primary: np.ndarray, secondary: np.ndarray, start: int, end: int) -> np.ndarray:
-        """Fill one child from the mapping induced by the swapped slice."""
         length = primary.size
         child = primary.copy()
         child[start:end] = secondary[start:end]
@@ -140,7 +126,6 @@ def partially_mapped_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: 
 
 
 def cycle_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """Cycle crossover (CX)."""
     length = parent_a.size
     position_of = {int(value): index for index, value in enumerate(parent_a)}
     child_a, child_b = parent_b.copy(), parent_a.copy()
@@ -165,7 +150,6 @@ def cycle_crossover(parent_a: np.ndarray, parent_b: np.ndarray, rng: np.random.G
 
 
 def swap_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Exchange two randomly chosen positions. The minimal permutation move."""
     mutant = genome.copy()
     if mutant.size < 2:
         return mutant
@@ -175,7 +159,6 @@ def swap_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 
 def inversion_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Reverse a random subsequence."""
     mutant = genome.copy()
     if mutant.size < 2:
         return mutant
@@ -185,7 +168,6 @@ def inversion_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarr
 
 
 def scramble_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Randomly shuffle a subsequence. More disruptive than inversion."""
     mutant = genome.copy()
     if mutant.size < 2:
         return mutant
@@ -197,7 +179,6 @@ def scramble_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarra
 
 
 def insertion_mutation(genome: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Remove one element and reinsert it elsewhere, shifting the rest."""
     mutant = genome.copy()
     if mutant.size < 2:
         return mutant

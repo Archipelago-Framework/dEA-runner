@@ -1,5 +1,3 @@
-"""Name -> algorithm-class registry."""
-
 from __future__ import annotations
 
 import inspect
@@ -14,29 +12,19 @@ from .ga import GeneticAlgorithm
 from .gp import GeneticProgramming
 from .pso import ParticleSwarmOptimization
 
-__all__ = [
-    "register",
-    "create_algorithm",
-    "accepted_parameters",
-    "algorithm_class",
-    "AlgorithmNotFound",
-    "IncompatibleAlgorithm",
-]
-
 
 class AlgorithmNotFound(KeyError, ValueError):
-    """Raised when a config names an algorithm that is not registered."""
+    pass
 
 
 class IncompatibleAlgorithm(ValueError):
-    """Raised when an algorithm cannot search the selected benchmark's domain."""
+    pass
 
 
 _REGISTRY: dict[str, type[Algorithm]] = {}
 
 
 def register(algorithm_class_: type[Algorithm]) -> type[Algorithm]:
-    """Register an :class:`~algorithms.base.Algorithm` subclass under its ``name``."""
     key = algorithm_class_.name.lower()
     if key in _REGISTRY:
         raise ValueError(f"algorithm {key!r} is already registered")
@@ -45,7 +33,6 @@ def register(algorithm_class_: type[Algorithm]) -> type[Algorithm]:
 
 
 def algorithm_class(name: str) -> type[Algorithm]:
-    """Look up an algorithm class without instantiating it."""
     key = name.lower()
     if key not in _REGISTRY:
         raise AlgorithmNotFound(f"unknown algorithm {name!r}; available: {sorted(_REGISTRY)}")
@@ -53,7 +40,6 @@ def algorithm_class(name: str) -> type[Algorithm]:
 
 
 def check_compatible(name: str, domain: Domain) -> None:
-    """Raise if ``name`` cannot search ``domain``."""
     cls = algorithm_class(name)
     if domain not in cls.supported_domains:
         raise IncompatibleAlgorithm(
@@ -62,7 +48,6 @@ def check_compatible(name: str, domain: Domain) -> None:
 
 
 def accepted_parameters(name: str) -> set[str]:
-    """Names an algorithm accepts under ``algorithm_params``."""
     cls = algorithm_class(name)
     signature = inspect.signature(cls.__init__)
     return {
@@ -73,7 +58,6 @@ def accepted_parameters(name: str) -> set[str]:
 
 
 def create_algorithm(name: str, ctx: IslandContext, params: dict[str, Any] | None = None) -> Algorithm:
-    """Instantiate a registered algorithm against an island context."""
     cls = algorithm_class(name)
     check_compatible(name, ctx.problem.domain)
 

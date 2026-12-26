@@ -1,5 +1,3 @@
-"""Session-scoped images and temporary Redis and Valkey containers."""
-
 from __future__ import annotations
 
 import subprocess
@@ -11,11 +9,9 @@ import pytest
 from .support import TEST_ISLAND_IMAGE, TEST_RUNNER_IMAGE, Broker
 
 BROKER_IMAGES = {"redis": "redis:7-alpine", "valkey": "valkey/valkey:8-alpine"}
-"""The brokers the runner must work against: the backend's Redis, and its open-source fork."""
 
 
 def _docker_problem() -> str | None:
-    """Why Docker cannot be used here, or None when it can."""
     try:
         import docker
     except ImportError:
@@ -27,9 +23,8 @@ def _docker_problem() -> str | None:
     return None
 
 
+# Uses its own tag, so a test run never replaces the image a deployment uses.
 def _build_image(repository_root: Path, dockerfile: str, tag: str) -> str:
-    """Build an image with the docker CLI under its own tag, so a test run can never execute
-    stale code and never replaces the image a real deployment uses."""
     problem = _docker_problem()
     if problem is not None:
         pytest.skip(problem)
@@ -57,19 +52,15 @@ def _build_image(repository_root: Path, dockerfile: str, tag: str) -> str:
 
 @pytest.fixture(scope="session")
 def island_image(repository_root: Path) -> str:
-    """The island image, built once per session from the current source."""
     return _build_image(repository_root, "docker/Dockerfile.island", TEST_ISLAND_IMAGE)
 
 
 @pytest.fixture(scope="session")
 def runner_image(repository_root: Path, island_image: str) -> str:
-    """The Runner image (service and masters), built once per session from the current source."""
     return _build_image(repository_root, "docker/Dockerfile.runner", TEST_RUNNER_IMAGE)
 
 
 class _BrokerPool:
-    """Broker containers, each started on first use and removed when the session ends."""
-
     def __init__(self) -> None:
         self._started: dict[str, tuple[str, Broker]] = {}
 
@@ -139,11 +130,9 @@ def _broker_pool():
 
 @pytest.fixture(scope="session", params=sorted(BROKER_IMAGES))
 def broker(request, _broker_pool) -> Broker:
-    """Redis 7 and Valkey 8 in turn, with ``noeviction`` and no persistence."""
     return _broker_pool.get(request.param)
 
 
 @pytest.fixture(scope="session")
 def run_broker(_broker_pool) -> Broker:
-    """The Redis that whole runs append to. Islands use host networking, so they reach it."""
     return _broker_pool.get("redis")

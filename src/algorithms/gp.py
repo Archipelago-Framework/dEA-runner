@@ -1,5 +1,3 @@
-"""Genetic Programming for symbolic regression."""
-
 from __future__ import annotations
 
 from typing import Any, Sequence
@@ -24,8 +22,6 @@ from .gp_tree import (
     size,
 )
 
-__all__ = ["GeneticProgramming", "TreeIndividual"]
-
 DEFAULT_FUNCTION_SET = "koza"
 DEFAULT_MAX_DEPTH = 17
 
@@ -39,12 +35,10 @@ def function_names(function_set: str | Sequence[str]) -> list[str]:
 
 
 class TreeIndividual(Individual):
-    """An individual whose genome is a :class:`~algorithms.gp_tree.Node` tree."""
+    pass
 
 
 class _CompiledTree:
-    """Adapts a tree to the predictor interface the regression benchmark expects."""
-
     __slots__ = ("root", "variables")
 
     def __init__(self, root: Node, variables: Sequence[str]) -> None:
@@ -56,8 +50,6 @@ class _CompiledTree:
 
 
 class GeneticProgramming(Algorithm):
-    """Koza-style tree GP with tournament selection and elitism."""
-
     name = "gp"
     supported_domains = frozenset({Domain.SYMBOLIC_REGRESSION})
     genome_encoding = GenomeEncoding.EXPRESSION_TREE
@@ -129,7 +121,6 @@ class GeneticProgramming(Algorithm):
         }
 
     def genome_for_log(self, individual: Individual) -> Any:
-        """The canonical prefix string: this tree's location signature."""
         return canonical(individual.genome.root)
 
     @staticmethod
@@ -151,7 +142,6 @@ class GeneticProgramming(Algorithm):
         return self.function_names[int(self.rng.integers(0, len(self.function_names)))]
 
     def _grow(self, max_depth: int, full: bool) -> Node:
-        """Koza's ``full`` and ``grow`` tree builders."""
         if max_depth <= 0:
             return self._random_terminal()
         if not full and self.rng.random() < len(self.variables) / (len(self.variables) + len(self.function_names) + 1):
@@ -161,7 +151,6 @@ class GeneticProgramming(Algorithm):
         return Node(symbol, tuple(self._grow(max_depth - 1, full) for _ in range(arity)))
 
     def _ramped_half_and_half(self, index: int) -> Node:
-        """Ramped half-and-half initialisation."""
         depths = list(range(self.min_init_depth, self.max_init_depth + 1))
         chosen_depth = depths[index % len(depths)]
         use_full = (index // len(depths)) % 2 == 0
@@ -171,7 +160,6 @@ class GeneticProgramming(Algorithm):
         return _CompiledTree(root, self.variables)
 
     def _select_node_index(self, root: Node) -> int:
-        """Pick a crossover/mutation point, biased toward internal nodes."""
         nodes = list(iter_nodes(root))
         internal = [index for index, node in enumerate(nodes) if not node.is_terminal]
         terminal = [index for index, node in enumerate(nodes) if node.is_terminal]
@@ -180,20 +168,17 @@ class GeneticProgramming(Algorithm):
         return terminal[int(self.rng.integers(0, len(terminal)))]
 
     def _subtree_crossover(self, parent_a: Node, parent_b: Node) -> Node:
-        """Swap a randomly chosen subtree of ``parent_b`` into ``parent_a``."""
         point_a = self._select_node_index(parent_a)
         point_b = self._select_node_index(parent_b)
         donor = list(iter_nodes(parent_b))[point_b]
         return replace_at(parent_a, point_a, donor)
 
     def _subtree_mutation(self, parent: Node) -> Node:
-        """Replace a random subtree with a freshly grown one."""
         point = self._select_node_index(parent)
         replacement = self._grow(self.rng.integers(1, self.max_init_depth + 1), full=False)
         return replace_at(parent, point, replacement)
 
     def _point_mutation(self, parent: Node) -> Node:
-        """Replace one node's symbol with another of the same arity."""
         nodes = list(iter_nodes(parent))
         index = int(self.rng.integers(0, len(nodes)))
         node = nodes[index]
@@ -206,15 +191,14 @@ class GeneticProgramming(Algorithm):
         symbol = candidates[int(self.rng.integers(0, len(candidates)))]
         return replace_at(parent, index, Node(symbol, node.children))
 
+    # Replaces the tree with one of its own subtrees.
     def _hoist_mutation(self, parent: Node) -> Node:
-        """Replace the tree with one of its own subtrees."""
         nodes = list(iter_nodes(parent))
         if len(nodes) < 2:
             return parent
         return nodes[int(self.rng.integers(1, len(nodes)))]
 
     def initialize(self, population_size: int) -> list[Individual]:
-        """Build and evaluate the initial population of trees."""
         return self.ctx.evaluate_all(
             TreeIndividual(
                 genome=self._make(self._ramped_half_and_half(index)),
@@ -223,8 +207,8 @@ class GeneticProgramming(Algorithm):
             for index in range(population_size)
         )
 
+    # Parsimony pressure only affects selection, and the logged fitness stays raw.
     def _selection_fitnesses(self, population: Sequence[Individual]) -> np.ndarray:
-        """Fitness used for *selection*, with parsimony pressure folded in."""
         raw = np.fromiter((ind.fitness for ind in population), dtype=float, count=len(population))
         if self.parsimony_coefficient == 0.0:
             return raw
@@ -233,7 +217,6 @@ class GeneticProgramming(Algorithm):
         return raw - penalty if self.problem.maximising else raw + penalty
 
     def step(self, population: list[Individual]) -> list[Individual]:
-        """Advance one generation of subtree crossover and mutation."""
         population_size = len(population)
         selection_fitnesses = self._selection_fitnesses(population)
         order = np.argsort(-selection_fitnesses if self.problem.maximising else selection_fitnesses)
@@ -279,11 +262,9 @@ class GeneticProgramming(Algorithm):
         return elites + self.ctx.evaluate_all(offspring)
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
-        """Spread of fitness values; trees have no cheap metric distance."""
         return unique_signature_ratio([canonical(ind.genome.root) for ind in population])
 
     def population_statistics(self, population: Sequence[Individual]) -> dict[str, float]:
-        """Mean tree size and depth, reported in ``island_end``."""
         sizes = [size(ind.genome.root) for ind in population]
         depths = [depth(ind.genome.root) for ind in population]
         return {
@@ -294,7 +275,6 @@ class GeneticProgramming(Algorithm):
         }
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
-        """Transfer the canonical prefix string -- compact, and human-readable in a capture."""
         return {
             "genome": canonical(individual.genome.root),
             "fitness": float(individual.fitness),
@@ -302,7 +282,6 @@ class GeneticProgramming(Algorithm):
         }
 
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
-        """Rebuild a tree individual from its prefix serialisation."""
         return TreeIndividual(
             genome=self._make(parse(payload["genome"])),
             operator=Operator.MIGRATION_ARRIVAL.value,

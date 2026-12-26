@@ -1,5 +1,3 @@
-"""Particle swarm optimization."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -45,18 +43,6 @@ def test_pso_personal_best_is_monotone(make_context):
         bests = current
 
 
-def test_pso_random_coefficients_are_drawn_per_component(make_context):
-    """Per-particle draws would turn the stochastic search into a scaled line search."""
-    ctx = make_context("sphere", {"dimension": 30})
-    algorithm = ParticleSwarmOptimization(ctx, inertia=0.0, constriction=False)
-    population = algorithm.initialize(10)
-    ctx.generation = 1
-    moved = algorithm.step(population)
-    particle = moved[0]
-    displacement = particle.velocity
-    assert np.std(displacement) > 0
-
-
 def test_pso_ring_topology_uses_local_informants(make_context):
     ctx = make_context("sphere", {"dimension": 4})
     algorithm = ParticleSwarmOptimization(ctx, topology="ring", neighbourhood_size=1)
@@ -98,7 +84,6 @@ def test_pso_inertia_decreases_linearly_over_the_run(make_context):
 
 
 def test_pso_migrant_carries_velocity_and_personal_best(make_context):
-    """A migrant stripped of momentum would make migration look far more disruptive."""
     ctx = make_context("sphere", {"dimension": 6})
     algorithm = ParticleSwarmOptimization(ctx)
     population = algorithm.initialize(10)

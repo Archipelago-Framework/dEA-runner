@@ -1,47 +1,34 @@
-"""A run's configuration: what its preset and the backend's overrides decide.
-
-How the Runner is deployed (Redis, images, limits, timeouts) is not part of it; that is
-:class:`~orchestrator.settings.ServiceSettings`, read from the environment.
-"""
-
 from __future__ import annotations
 
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from algorithms.de import minimum_population_size as minimum_de_population_size
+from algorithms.es import DEFAULT_OFFSPRING_PER_PARENT
+from algorithms.registry import accepted_parameters, algorithm_class, check_compatible
 from archipelago_logging.genome import DEFAULT_PRECISION_DECIMALS, GenomeLogMode
 from archipelago_logging.ids import check_run_id
 from archipelago_logging.version import HARNESS_VERSION
+from benchmarks.registry import accepted_parameters as accepted_benchmark_parameters
+from benchmarks.registry import available_benchmarks, benchmark_domain
 
-__all__ = [
-    "MigrationConfig",
-    "LoggingConfig",
-    "TerminationConfig",
-    "RunConfig",
-    "RUN_CONFIG_ENV",
-    "ISLAND_CONFIG_ENV",
-]
+from .migration.policies import REPLACEMENT_POLICIES, SELECTION_POLICIES
+from .migration.topology import TOPOLOGIES, build_topology
 
 RUN_CONFIG_ENV = "RUN_CONFIG"
-"""Carries the run's config, as JSON, into the run's master container."""
 ISLAND_CONFIG_ENV = "ISLAND_CONFIG"
-"""Carries the run's config, as JSON, into each island container."""
 
 
 class _Base(BaseModel):
-    """Shared model settings: reject unknown keys, validate on assignment."""
-
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
 
 class MigrationConfig(_Base):
-    """The migration policy -- the mechanism the whole platform exists to explain."""
-
     enabled: bool = Field(default=True, description="Set false for a no-migration control run.")
     topology: str = Field(
         default="ring",
-        description="Neighbourhood structure: ring, bidirectional_ring, fully_connected, star, random, torus, or lattice. See orchestrator/topology.py.",
+        description="Neighbourhood structure: ring, bidirectional_ring, fully_connected, star, random, torus, or lattice. See orchestrator/migration/topology.py.",
     )
     topology_params: dict[str, Any] = Field(default_factory=dict, description="Topology-specific options, e.g. {'degree': 2} for random.")
     interval: int = Field(
@@ -85,8 +72,6 @@ class MigrationConfig(_Base):
 
 
 class LoggingConfig(_Base):
-    """How genomes are logged."""
-
     genome_mode: GenomeLogMode = Field(
         default=GenomeLogMode.COMPACT,
         description="compact | full. See archipelago_logging.genome. The genome hash is always written regardless of this setting.",
@@ -100,8 +85,6 @@ class LoggingConfig(_Base):
 
 
 class TerminationConfig(_Base):
-    """When an island stops."""
-
     stagnation_generations: int = Field(
         default=30,
         ge=0,
@@ -124,8 +107,6 @@ class TerminationConfig(_Base):
 
 
 class RunConfig(_Base):
-    """The complete, validated description of one dEA run."""
-
     run_id: str = Field(
         description="Minted by the Archipelago Backend and used verbatim everywhere. Must look like run-YYYYMMDDTHHMMSSZ-xxxxxxxx; container and network names are built from its last 8 hex digits.",
     )
@@ -171,17 +152,10 @@ class RunConfig(_Base):
     @field_validator("run_id")
     @classmethod
     def _run_id_shape(cls, run_id: str) -> str:
-        """The run id must have the shape `new_run_id` mints."""
         return check_run_id(run_id)
 
     @model_validator(mode="after")
     def _validate(self) -> "RunConfig":
-        from algorithms.registry import accepted_parameters, algorithm_class, check_compatible
-        from benchmarks.registry import accepted_parameters as accepted_benchmark_parameters
-        from benchmarks.registry import available_benchmarks, benchmark_domain
-        from orchestrator.migration.policies import REPLACEMENT_POLICIES, SELECTION_POLICIES
-        from orchestrator.migration.topology import TOPOLOGIES, build_topology
-
         algorithm_class(self.algorithm)
         if self.benchmark.lower() not in available_benchmarks():
             raise ValueError(f"unknown benchmark {self.benchmark!r}; available: {sorted(available_benchmarks())}")
@@ -234,29 +208,23 @@ class RunConfig(_Base):
         return self
 
     def offspring_multiplier(self) -> float:
-        from algorithms.es import DEFAULT_OFFSPRING_PER_PARENT
-
         if self.algorithm.lower() != "es":
             return 1.0
         return float(self.algorithm_params.get("offspring_per_parent", DEFAULT_OFFSPRING_PER_PARENT))
 
     def budget_per_island(self) -> int:
-        """This island's hard evaluation ceiling: the budget split evenly."""
         return max(1, self.evaluation_budget // self.num_islands)
 
     def minimum_population_size(self) -> int:
-        from algorithms.de import minimum_population_size
-
         minimum = 4
         if self.algorithm.lower() == "de":
-            minimum = minimum_population_size(str(self.algorithm_params.get("strategy", "rand/1")))
+            minimum = minimum_de_population_size(str(self.algorithm_params.get("strategy", "rand/1")))
         tournament = self.algorithm_params.get("tournament_size")
         if tournament:
             minimum = max(minimum, int(tournament))
         return minimum
 
     def resolved_population_size(self) -> int:
-        """The per-island population actually used."""
         if self.population_size is not None:
             return int(self.population_size)
 
@@ -265,16 +233,13 @@ class RunConfig(_Base):
         return max(self.minimum_population_size(), derived)
 
     def evaluations_per_generation(self) -> int:
-        """Evaluations one island performs."""
         return int(round(self.resolved_population_size() * self.offspring_multiplier()))
 
     def projected_generations(self) -> int:
-        """Generations an island can afford, if it does not stop early."""
         per_generation = max(1, self.evaluations_per_generation())
         return max(1, (self.budget_per_island() - self.resolved_population_size()) // per_generation)
 
     def budget_plan(self) -> dict[str, Any]:
-        """How the evaluation budget resolves. Logged in ``run_start``."""
         population = self.resolved_population_size()
         per_generation = self.evaluations_per_generation()
         generations = self.projected_generations()
@@ -296,7 +261,6 @@ class RunConfig(_Base):
         }
 
     def resolved(self) -> dict[str, Any]:
-        """JSON-safe dict of the fully resolved config, for ``run_start.config``."""
         payload = self.model_dump(mode="json")
         payload["_meta"] = {
             "harness_version": HARNESS_VERSION,

@@ -1,5 +1,3 @@
-"""Island-side client for the master's control channel."""
-
 from __future__ import annotations
 
 import socket
@@ -10,12 +8,8 @@ from archipelago_logging import ClockOffset, measure_clock_offset
 
 from .protocol import Op, ProtocolError, recv_message, send_message
 
-__all__ = ["ControlClient"]
-
 
 class ControlClient:
-    """Request/response client for one island."""
-
     def __init__(
         self,
         host: str,
@@ -44,7 +38,6 @@ class ControlClient:
         self.last_error: str | None = None
 
     def connect(self) -> bool:
-        """Connect and introduce this island, retrying while the master starts."""
         deadline = time.monotonic() + self.connect_timeout
         attempt = 0
         while time.monotonic() < deadline and attempt <= self.connect_retries:
@@ -88,19 +81,10 @@ class ControlClient:
             self._socket = None
 
     def close(self) -> None:
-        """Close the control socket."""
         self.available = False
         self._close_socket()
 
-    def __enter__(self) -> "ControlClient":
-        self.connect()
-        return self
-
-    def __exit__(self, *_exc_info: object) -> None:
-        self.close()
-
     def call(self, operation: str, **payload: Any) -> dict[str, Any] | None:
-        """Send one request and return its response, or ``None`` if the call failed."""
         if not self.available or self._socket is None:
             self.failed_calls += 1
             return None
@@ -123,10 +107,7 @@ class ControlClient:
             return None
 
     def measure_offset(self, samples: int = 5) -> ClockOffset:
-        """Estimate this island's clock offset against the master's clock."""
-
         def probe() -> float:
-            """Ask the master for its wall clock."""
             response = self.call(Op.TIME)
             if response is None or "t_wall" not in response:
                 raise ProtocolError("clock probe failed")
@@ -138,7 +119,6 @@ class ControlClient:
             return ClockOffset(offset_ns=0, rtt_ns=0, samples=0)
 
     def ready(self, clock_offset_ns: int) -> bool:
-        """Tell the master this island is initialised."""
         return self.call(Op.READY, clock_offset_ns=clock_offset_ns) is not None
 
     def migrate(
@@ -151,7 +131,6 @@ class ControlClient:
         source_generation: int,
         source_wall: float,
     ) -> list[dict[str, Any]]:
-        """Dispatch migrants; return ``[{migration_id, dest_island}, ...]``."""
         response = self.call(
             Op.MIGRATE,
             migrants=migrants,
@@ -165,15 +144,13 @@ class ControlClient:
             return []
         return list(response.get("dispatched") or [])
 
-    def poll(self, generation: int) -> list[dict[str, Any]]:
-        """Collect any migrants waiting for this island. Never blocks on the master."""
-        response = self.call(Op.POLL, generation=generation)
+    def poll(self) -> list[dict[str, Any]]:
+        response = self.call(Op.POLL)
         if response is None:
             return []
         return list(response.get("deliveries") or [])
 
     def heartbeat(self, *, generation: int, evaluations: int, best_fitness: float | None) -> bool:
-        """Report progress. Returns ``True`` if the master has asked islands to stop."""
         response = self.call(
             Op.HEARTBEAT,
             generation=generation,
@@ -183,5 +160,4 @@ class ControlClient:
         return bool(response and response.get("stop"))
 
     def bye(self, *, generation: int, evaluations: int, result: dict[str, Any]) -> None:
-        """Tell the master this island is done, and hand it the island's result."""
         self.call(Op.BYE, generation=generation, evaluations=evaluations, result=result)

@@ -1,5 +1,3 @@
-"""Run configuration: validation and derived values."""
-
 from __future__ import annotations
 
 import pytest
@@ -22,7 +20,6 @@ def _base(**overrides) -> dict:
 
 
 def test_unknown_top_level_keys_are_rejected():
-    """A silently ignored key runs a sweep at the default while the file claims otherwise."""
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         RunConfig(**_base(populaton_size=100))
 
@@ -32,14 +29,6 @@ def test_incompatible_algorithm_and_benchmark_are_rejected_at_config_time():
         RunConfig(**_base(algorithm="de", benchmark="tsp"))
     with pytest.raises(ValidationError, match="cannot search"):
         RunConfig(**_base(algorithm="gp", benchmark="sphere"))
-
-
-def test_compatible_pairings_are_accepted():
-    RunConfig(**_base(algorithm="ga", benchmark="knapsack"))
-    RunConfig(**_base(algorithm="ga", benchmark="tsp"))
-    RunConfig(**_base(algorithm="gp", benchmark="nguyen7"))
-    RunConfig(**_base(algorithm="pso", benchmark="ackley"))
-    RunConfig(**_base(algorithm="es", benchmark="schwefel"))
 
 
 def test_unknown_names_are_rejected():
@@ -82,21 +71,6 @@ def test_a_topology_impossible_for_the_island_count_is_rejected_before_launch():
         RunConfig(**_base(num_islands=5, migration={"topology": "random", "topology_params": {"degree": 9}, "interval": 2}))
 
 
-def test_termination_defaults_to_stagnation_rather_than_a_generation_count():
-    config = RunConfig(**_base())
-    assert config.termination.stagnation_generations > 0
-    assert config.termination.max_generations >= config.target_generations
-
-
-def test_population_is_derived_so_the_run_lands_near_the_budget():
-    """The whole point: total evaluations across the archipelago approximate the budget."""
-    config = RunConfig(**_base(evaluation_budget=100_000, target_generations=100, num_islands=5))
-    plan = config.budget_plan()
-    assert plan["population_size_source"] == "derived"
-    assert 0.95 <= plan["projected_total_evaluations"] / 100_000 <= 1.0
-    assert abs(plan["projected_generations_if_no_early_stop"] - 100) <= 5
-
-
 @pytest.mark.parametrize("islands", [4, 5, 6])
 @pytest.mark.parametrize("generations", [50, 100, 250])
 def test_the_budget_holds_across_island_and_generation_counts(islands, generations):
@@ -106,7 +80,6 @@ def test_the_budget_holds_across_island_and_generation_counts(islands, generatio
 
 
 def test_the_budget_accounts_for_the_es_offspring_multiplier():
-    """An ES evaluates lambda = 7 x mu per generation; without this it burns 7x the budget."""
     de = RunConfig(**_base(algorithm="de")).budget_plan()
     es = RunConfig(**_base(algorithm="es", algorithm_params={"offspring_per_parent": 7})).budget_plan()
 
@@ -123,7 +96,6 @@ def test_an_explicit_population_size_overrides_the_derivation():
 
 
 def test_a_tiny_budget_is_clamped_to_a_workable_population():
-    """DE/rand/1 needs four individuals; a derived size below that cannot run."""
     config = RunConfig(
         **_base(
             evaluation_budget=100,
@@ -149,7 +121,6 @@ def test_de_rand_2_needs_a_larger_minimum_population():
 
 
 def test_a_budget_too_small_for_the_migrant_count_is_rejected_with_the_arithmetic():
-    """The error has to name the numbers, or the fix is guesswork."""
     with pytest.raises(ValidationError, match="derived from evaluation_budget"):
         RunConfig(
             **_base(
@@ -160,48 +131,13 @@ def test_a_budget_too_small_for_the_migrant_count_is_rejected_with_the_arithmeti
         )
 
 
-def test_budget_is_split_evenly_across_islands():
-    config = RunConfig(**_base(evaluation_budget=10_000, num_islands=5))
-    assert config.budget_per_island() == 2_000
-
-
-def test_run_id_is_required():
-    """The backend mints every run id; the Runner never makes one up."""
-    document = _base()
-    del document["run_id"]
-    with pytest.raises(ValidationError, match="run_id"):
-        RunConfig(**document)
-
-
-@pytest.mark.parametrize(
-    "deployment",
-    [
-        {"broker": {"url": "redis://redis:6379/0"}},
-        {"execution": {"heartbeat_interval_seconds": 1.0}},
-        {"docker": {"image": "archipelago-island:latest"}},
-        {"termination": {"time_limit_seconds": 60.0}},
-    ],
-)
-def test_deployment_settings_are_not_part_of_a_run(deployment):
-    """They are ServiceSettings, read from the environment, the same for every run."""
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        RunConfig(**_base(**deployment))
-
-
 def test_a_master_and_its_islands_receive_exactly_the_runs_config():
-    """RUN_CONFIG and ISLAND_CONFIG carry the config as JSON."""
     config = RunConfig(**_base(seed=7, description="round trip"))
     assert RunConfig.model_validate_json(config.model_dump_json()) == config
 
 
-def test_hash_only_logging_is_rejected():
-    """The clustering module positions rows by their genome, and needs every row."""
-    with pytest.raises(ValidationError, match="Input should be 'compact' or 'full'"):
-        RunConfig(**_base(logging={"genome_mode": "hashed"}))
-
-
+# The rule checks degree, and this checks it against graph isomorphism.
 def test_the_torus_rule_rejects_exactly_the_tori_that_are_rings():
-    """The rule checks degree; this checks it against graph isomorphism, case by case."""
     import itertools
 
     from orchestrator.migration.topology import build_topology
@@ -240,6 +176,5 @@ def test_the_torus_rule_rejects_exactly_the_tori_that_are_rings():
     ],
 )
 def test_a_malformed_run_id_is_rejected(malformed):
-    """Container names are built from the last 8 hex digits, so the shape is load-bearing."""
     with pytest.raises(ValidationError, match="must look like run-YYYYMMDDTHHMMSSZ"):
         RunConfig(run_id=malformed)

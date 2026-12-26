@@ -1,5 +1,3 @@
-"""Seed derivation: one run seed, independent and repeatable streams."""
-
 from __future__ import annotations
 
 import pytest
@@ -19,7 +17,6 @@ def test_different_run_seeds_give_different_islands():
 
 
 def test_island_and_broker_streams_are_distinct():
-    """Same run seed, same index: the two must still be independent streams."""
     assert seed_for_island(42, 0) != seed_for_broker(42, 0)
 
 

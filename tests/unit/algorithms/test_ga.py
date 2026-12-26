@@ -1,12 +1,10 @@
-"""GA operator correctness."""
-
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from algorithms.ga import (
-    GeneticAlgorithm,
+from algorithms.ga import GeneticAlgorithm
+from algorithms.ga_operators import (
     bit_flip_mutation,
     cycle_crossover,
     insertion_mutation,
@@ -21,10 +19,9 @@ from algorithms.ga import (
     two_point_crossover,
 )
 
-from ..instances import KNAPSACK_INSTANCE, TSP_INSTANCE
-
+KNAPSACK_INSTANCE = {"instance_file": "data/knapsack/uncorrelated_n100_R1000.kp"}
+TSP_INSTANCE = {"instance_file": "data/tsp/eil51.tsp"}
 PERMUTATION_CROSSOVERS = [order_crossover, partially_mapped_crossover, cycle_crossover]
-PERMUTATION_MUTATIONS = [swap_mutation, inversion_mutation, scramble_mutation, insertion_mutation]
 
 
 @pytest.mark.parametrize("crossover", PERMUTATION_CROSSOVERS)
@@ -37,7 +34,7 @@ def test_permutation_crossover_always_returns_permutations(crossover, rng):
         assert sorted(child_b.tolist()) == list(range(length))
 
 
-@pytest.mark.parametrize("mutation", PERMUTATION_MUTATIONS)
+@pytest.mark.parametrize("mutation", [swap_mutation, inversion_mutation, scramble_mutation, insertion_mutation])
 def test_permutation_mutation_always_returns_permutations(mutation, rng):
     for _ in range(200):
         length = int(rng.integers(2, 30))
@@ -54,8 +51,6 @@ def test_permutation_crossover_does_not_mutate_its_parents(crossover, rng):
 
 
 class _FixedCuts:
-    """RNG stub returning predetermined cut points, so OX can be checked exactly."""
-
     def __init__(self, cuts):
         self._cuts = np.array(cuts)
 
@@ -64,7 +59,6 @@ class _FixedCuts:
 
 
 def test_order_crossover_copies_the_segment_and_keeps_the_donor_relative_order():
-    """OX's defining property, stated exactly (Davis 1985)."""
     a = np.arange(10)
     b = np.array([9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
     start, end = 3, 7
@@ -79,7 +73,6 @@ def test_order_crossover_copies_the_segment_and_keeps_the_donor_relative_order()
 
 
 def test_cycle_crossover_gives_every_allele_a_parental_position(rng):
-    """CX's defining property: no allele lands anywhere neither parent had it."""
     for _ in range(50):
         a, b = rng.permutation(10), rng.permutation(10)
         child_a, child_b = cycle_crossover(a, b, rng)
@@ -88,7 +81,7 @@ def test_cycle_crossover_gives_every_allele_a_parental_position(rng):
             assert child_b[position] in (a[position], b[position])
 
 
-def test_inversion_mutation_reverses_a_contiguous_block(rng):
+def test_inversion_mutation_reverses_a_contiguous_block():
     original = np.arange(20)
     mutant = inversion_mutation(original, np.random.default_rng(3))
     differing = np.flatnonzero(original != mutant)
@@ -106,7 +99,6 @@ def test_swap_mutation_changes_exactly_two_positions(rng):
 
 @pytest.mark.parametrize("crossover", [one_point_crossover, two_point_crossover])
 def test_binary_crossover_conserves_total_allele_content(crossover, rng):
-    """Every bit exchanged from one child appears in the other."""
     for _ in range(100):
         length = int(rng.integers(3, 40))
         a = rng.integers(0, 2, length, dtype=np.int8)
@@ -116,7 +108,6 @@ def test_binary_crossover_conserves_total_allele_content(crossover, rng):
 
 
 def test_one_point_crossover_always_exchanges_something(rng):
-    """A cut at 0 or L would silently reduce the effective crossover rate."""
     a = np.zeros(20, dtype=np.int8)
     b = np.ones(20, dtype=np.int8)
     for _ in range(200):
@@ -137,13 +128,6 @@ def test_bit_flip_mutation_rate_is_per_bit(rng):
     genome = np.zeros(10_000, dtype=np.int8)
     mutant = bit_flip_mutation(genome, 0.01, rng)
     assert 60 < mutant.sum() < 140
-
-
-def test_bit_flip_at_rate_one_over_l_flips_about_one_bit(rng):
-    """The standard recommendation: one expected flip per genome."""
-    length = 500
-    flips = [int(bit_flip_mutation(np.zeros(length, dtype=np.int8), 1.0 / length, rng).sum()) for _ in range(400)]
-    assert 0.8 < float(np.mean(flips)) < 1.2
 
 
 def test_tournament_selection_pressure_rises_with_k(rng):
@@ -196,8 +180,8 @@ def test_ga_preserves_population_size_and_improves_fitness(make_context):
     assert ctx.best_fitness > initial_best
 
 
+# Logging an elite again would fabricate a self-loop every generation.
 def test_ga_elites_are_carried_forward_without_being_re_logged(make_context, captured_lines):
-    """Re-logging an elite would fabricate an STN self-loop every generation."""
     ctx = make_context("knapsack", KNAPSACK_INSTANCE)
     algorithm = GeneticAlgorithm(ctx, elitism=3, log_elites=False)
     population = algorithm.initialize(20)

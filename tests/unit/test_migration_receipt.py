@@ -4,10 +4,11 @@ from types import SimpleNamespace
 import numpy as np
 
 from algorithms.base import Individual
-from archipelago_logging import CallbackSink, new_run_id
 from orchestrator import island
 from orchestrator.config import MigrationConfig, RunConfig
 from orchestrator.settings import ServiceSettings
+
+from ..log_reader import CallbackSink, new_run_id
 
 
 def test_migration_receipt_records_the_leader_immediately_before_each_delivery(monkeypatch, captured_lines):
@@ -40,7 +41,7 @@ def test_migration_receipt_records_the_leader_immediately_before_each_delivery(m
         }
         for index, point in enumerate((1.0, 0.5))
     ]
-    runner.control = SimpleNamespace(poll=lambda generation: deliveries)
+    runner.control = SimpleNamespace(poll=lambda: deliveries)
     runner.ctx.generation = 1
     assert runner._collect_migrants(population, 1) == 2
 

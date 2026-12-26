@@ -1,5 +1,3 @@
-"""Genome encoding, precision reduction and hashing."""
-
 from __future__ import annotations
 
 import base64
@@ -9,25 +7,10 @@ from enum import Enum
 from hashlib import blake2b
 from typing import Any, Mapping, Sequence
 
-__all__ = [
-    "GenomeEncoding",
-    "GenomeLogMode",
-    "GenomePolicy",
-    "EncodedGenome",
-    "genome_signature",
-    "genome_hash",
-    "encode_compact",
-    "decode_compact",
-]
-
-_DIGEST_BYTES = 16
-
 DEFAULT_PRECISION_DECIMALS = 4
 
 
 class GenomeEncoding(str, Enum):
-    """The structural family of a genome."""
-
     BITSTRING = "bitstring"
     PERMUTATION = "permutation"
     REAL_VECTOR = "real_vector"
@@ -37,16 +20,12 @@ class GenomeEncoding(str, Enum):
 
 
 class GenomeLogMode(str, Enum):
-    """How much of the genome is written into each ``evaluation`` record."""
-
     COMPACT = "compact"
     FULL = "full"
 
 
 @dataclass(frozen=True)
 class EncodedGenome:
-    """The genome fields of one ``evaluation`` record."""
-
     encoding: GenomeEncoding
     genome_hash: str
     genome_repr: Any | None
@@ -55,8 +34,8 @@ class EncodedGenome:
     dim: int | None
 
 
+# Velocity and step sizes are left out because only the position identifies a location.
 def _position_of(encoding: GenomeEncoding, genome: Any) -> Sequence[Any]:
-    """Extract the search-space *position* component of a genome."""
     if encoding in (GenomeEncoding.REAL_VECTOR_VELOCITY, GenomeEncoding.REAL_VECTOR_SIGMA):
         if not isinstance(genome, Mapping) or "x" not in genome:
             raise TypeError(f"encoding {encoding.value!r} expects a mapping with an 'x' key, got {type(genome).__name__}")
@@ -65,7 +44,6 @@ def _position_of(encoding: GenomeEncoding, genome: Any) -> Sequence[Any]:
 
 
 def _format_real(value: float, decimals: int) -> str:
-    """Round a float to ``decimals`` places as a canonical decimal string."""
     text = f"{float(value):.{decimals}f}"
     if text.startswith("-") and float(text) == 0.0:
         text = text[1:]
@@ -77,7 +55,6 @@ def genome_signature(
     genome: Any,
     precision_decimals: int | None = DEFAULT_PRECISION_DECIMALS,
 ) -> str:
-    """Return the canonical location signature string for ``genome``."""
     position = _position_of(encoding, genome)
 
     if encoding is GenomeEncoding.BITSTRING:
@@ -104,32 +81,21 @@ def genome_hash(
     genome: Any,
     precision_decimals: int | None = DEFAULT_PRECISION_DECIMALS,
 ) -> str:
-    """128-bit blake2b digest of :func:`genome_signature`, as 32 hex characters."""
     signature = genome_signature(encoding, genome, precision_decimals)
-    return blake2b(signature.encode("utf-8"), digest_size=_DIGEST_BYTES).hexdigest()
+    return blake2b(signature.encode("utf-8"), digest_size=16).hexdigest()
 
 
 def _b64(raw: bytes) -> str:
     return base64.b64encode(raw).decode("ascii")
 
 
-def _unb64(text: str) -> bytes:
-    return base64.b64decode(text.encode("ascii"))
-
-
 def _pack_floats(values: Sequence[float]) -> str:
-    """Pack floats as little-endian float64 and base64 them."""
     values = [float(v) for v in values]
     return _b64(struct.pack(f"<{len(values)}d", *values))
 
 
-def _unpack_floats(text: str) -> list[float]:
-    raw = _unb64(text)
-    return list(struct.unpack(f"<{len(raw) // 8}d", raw))
-
-
+# The length prefix tells padding bits from real ones.
 def _pack_bits(bits: Sequence[int]) -> str:
-    """Pack a bitstring 8 bits to the byte; the length prefix disambiguates padding."""
     length = len(bits)
     packed = bytearray((length + 7) // 8)
     for index, bit in enumerate(bits):
@@ -138,33 +104,18 @@ def _pack_bits(bits: Sequence[int]) -> str:
     return f"{length}:{_b64(bytes(packed))}"
 
 
-def _unpack_bits(text: str) -> list[int]:
-    length_text, _, payload = text.partition(":")
-    length = int(length_text)
-    packed = _unb64(payload)
-    return [(packed[index // 8] >> (index % 8)) & 1 for index in range(length)]
-
-
 def _as_float_list(value: Any) -> list[float]:
-    """Coerce a scalar-or-vector strategy parameter into a list of floats."""
     if hasattr(value, "__len__"):
         return [float(item) for item in value]
     return [float(value)]
 
 
 def _pack_ints(values: Sequence[int]) -> str:
-    """Pack a permutation as little-endian uint32."""
     values = [int(v) for v in values]
     return _b64(struct.pack(f"<{len(values)}I", *values))
 
 
-def _unpack_ints(text: str) -> list[int]:
-    raw = _unb64(text)
-    return list(struct.unpack(f"<{len(raw) // 4}I", raw))
-
-
 def encode_compact(encoding: GenomeEncoding, genome: Any) -> Any:
-    """Encode ``genome`` into its lossless compact representation."""
     if encoding is GenomeEncoding.BITSTRING:
         return _pack_bits(genome)
     if encoding is GenomeEncoding.PERMUTATION:
@@ -180,23 +131,6 @@ def encode_compact(encoding: GenomeEncoding, genome: Any) -> Any:
     raise ValueError(f"unhandled genome encoding: {encoding!r}")
 
 
-def decode_compact(encoding: GenomeEncoding, payload: Any) -> Any:
-    """Inverse of :func:`encode_compact`. Provided so logs are round-trippable."""
-    if encoding is GenomeEncoding.BITSTRING:
-        return _unpack_bits(payload)
-    if encoding is GenomeEncoding.PERMUTATION:
-        return _unpack_ints(payload)
-    if encoding is GenomeEncoding.REAL_VECTOR:
-        return _unpack_floats(payload)
-    if encoding is GenomeEncoding.REAL_VECTOR_VELOCITY:
-        return {"x": _unpack_floats(payload["x"]), "v": _unpack_floats(payload["v"])}
-    if encoding is GenomeEncoding.REAL_VECTOR_SIGMA:
-        return {"x": _unpack_floats(payload["x"]), "sigma": _unpack_floats(payload["sigma"])}
-    if encoding is GenomeEncoding.EXPRESSION_TREE:
-        return payload
-    raise ValueError(f"unhandled genome encoding: {encoding!r}")
-
-
 def _dim_of(encoding: GenomeEncoding, genome: Any) -> int | None:
     if encoding is GenomeEncoding.EXPRESSION_TREE:
         return None
@@ -206,8 +140,7 @@ def _dim_of(encoding: GenomeEncoding, genome: Any) -> int | None:
         return None
 
 
-def _to_jsonable(encoding: GenomeEncoding, genome: Any) -> Any:
-    """Convert a genome to plain JSON types for ``full`` mode."""
+def to_jsonable(encoding: GenomeEncoding, genome: Any) -> Any:
     if encoding is GenomeEncoding.BITSTRING:
         return [int(bit) for bit in genome]
     if encoding is GenomeEncoding.PERMUTATION:
@@ -226,11 +159,8 @@ def _to_jsonable(encoding: GenomeEncoding, genome: Any) -> Any:
 
 @dataclass
 class GenomePolicy:
-    """How much of each evaluated genome an ``evaluation`` record carries."""
-
     mode: GenomeLogMode = GenomeLogMode.COMPACT
     precision_decimals: int | None = DEFAULT_PRECISION_DECIMALS
-    always_full_for_best: bool = True
 
     def encode(
         self,
@@ -239,10 +169,7 @@ class GenomePolicy:
         *,
         is_best: bool = False,
     ) -> EncodedGenome:
-        """Produce the genome fields for one ``evaluation`` record."""
-        effective = self.mode
-        if is_best and self.always_full_for_best:
-            effective = GenomeLogMode.FULL
+        effective = GenomeLogMode.FULL if is_best else self.mode
 
         precision = (
             self.precision_decimals
@@ -258,7 +185,7 @@ class GenomePolicy:
         if effective is GenomeLogMode.COMPACT:
             representation: Any = encode_compact(encoding, genome)
         else:
-            representation = _to_jsonable(encoding, genome)
+            representation = to_jsonable(encoding, genome)
 
         return EncodedGenome(
             encoding=encoding,

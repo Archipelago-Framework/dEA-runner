@@ -1,9 +1,3 @@
-"""The master: spins up islands, brokers migration, writes its own records, reports.
-
-The Runner service starts one master container per run (``python -m orchestrator.master``),
-with the run's config in ``RUN_CONFIG`` and the service's settings in the environment.
-"""
-
 from __future__ import annotations
 
 import os
@@ -15,24 +9,21 @@ from typing import Any
 
 from archipelago_logging import EventLogger, TerminationReason, iso_now
 from archipelago_logging.version import HARNESS_VERSION
+from benchmarks.registry import create_problem
 
-from .docker_backend import DockerBackend, IslandSpec
 from .config import RUN_CONFIG_ENV, RunConfig
 from .control.server import ControlServer
+from .docker_backend import DockerBackend, IslandSpec
+from .migration.topology import build_topology, describe_topology
 from .provenance import dataset_provenance, host_facts
 from .redis_stream import RedisStreamWriter, ping_broker, stream_key, stream_length
 from .results import RunSummary, add_island_results, failure_text, global_best
 from .settings import ServiceSettings
-from .migration.topology import build_topology, describe_topology
-
-__all__ = ["Master", "RunSummary", "main"]
 
 _POLL_SECONDS = 0.5
 
 
 class Master:
-    """Orchestrates one dEA run."""
-
     def __init__(self, config: RunConfig, settings: ServiceSettings) -> None:
         self.config = config
         self.settings = settings
@@ -47,27 +38,19 @@ class Master:
         self._run_started = False
         self._cancel_requested = threading.Event()
 
+    # Safe in a signal handler because it only sets a flag.
     def request_cancel(self) -> None:
-        """Wind the run down as on the time limit, ending it with ``termination_reason: aborted``.
-
-        Safe from a signal handler: it only sets a flag, which the supervising loop acts on.
-        """
         self._cancel_requested.set()
 
     def _advertise_host(self) -> str:
-        """The address islands use to reach the master."""
         if self.backend and self.backend.master_alias:
             return self.backend.master_alias
         # The master is on the host's network, and so are its islands.
         return "127.0.0.1"
 
+    # By the time run_end is written, every island has said goodbye, died or been killed.
+    # Nothing may follow run_end in the stream.
     def run(self) -> RunSummary:
-        """Execute the run and return its summary.
-
-        Whatever happens after ``run_start``, the stream ends the same way: every island has
-        said goodbye, died, or been stopped (the barrier), then the closing diagnostics, then
-        ``run_end``, and nothing after it.
-        """
         started = time.monotonic()
         stream = self._preflight()
         termination = TerminationReason.COMPLETED.value
@@ -94,7 +77,6 @@ class Master:
         return summary
 
     def _preflight(self) -> str:
-        """Check Redis and the run's stream before anything starts; open the master's writer."""
         settings = self.settings
         stream = stream_key(self.run_id)
         ping_broker(settings.redis_url, settings.broker_connect_timeout_seconds)
@@ -114,7 +96,6 @@ class Master:
         return stream
 
     def _start(self) -> None:
-        """Start the control server, prepare Docker, write ``run_start`` and launch the islands."""
         assert self.logger is not None
         self.server = ControlServer(
             run_id=self.run_id,
@@ -178,8 +159,7 @@ class Master:
             host=host_facts(),
         )
         self._run_started = True
-        # Wait until Redis holds run_start: a broken or full Redis fails the run here, before
-        # any island container starts.
+        # A broken or full Redis fails the run here, before any island starts.
         self.logger.flush()
 
         config_json = self.config.model_dump_json()
@@ -201,7 +181,6 @@ class Master:
             )
 
     def _supervise(self, started: float) -> str:
-        """Wait until every island is done, the run is cancelled, or the time limit expires."""
         assert self.backend is not None and self.writer is not None and self.logger is not None
         limit = self.settings.run_time_limit_seconds
         deadline = started + limit
@@ -222,18 +201,12 @@ class Master:
             time.sleep(_POLL_SECONDS)
 
     def _islands_still_running(self) -> list[int]:
-        """Islands that have neither said goodbye nor exited."""
         assert self.backend is not None and self.server is not None
         return [island_id for island_id in self.backend.running_islands() if not self.server.islands[island_id].finished]
 
+    # Islands get bye_timeout_seconds to finish their generation, flush and say goodbye.
+    # Any still silent after that are killed.
     def _wind_down(self) -> None:
-        """Stop the islands, and wait for each to say goodbye or die: the barrier before ``run_end``.
-
-        Islands are asked to finish their generation (the heartbeat flag, and SIGTERM for any that
-        cannot hear it) and get ``bye_timeout_seconds`` to flush their records and say goodbye.
-        An island still silent after that is killed. On the normal path the barrier is already
-        met when :meth:`_supervise` returns: every island has said goodbye or exited.
-        """
         assert self.backend is not None and self.server is not None
         self.server.stop_requested.set()
         self.backend.signal_all("SIGTERM")
@@ -250,13 +223,8 @@ class Master:
                 return
             time.sleep(_POLL_SECONDS)
 
+    # An island that never said goodbye crashed, so its exit code and last output say why.
     def _collect_results(self) -> list[dict[str, Any]]:
-        """Each launched island's result, as it arrived in its goodbye.
-
-        An island that never said goodbye crashed before it could; its container's exit code
-        and last output, read before the container is removed, say why. Islands never launched
-        (the run failed first) have no result: the run's own error says why.
-        """
         assert self.server is not None and self.backend is not None
         results: list[dict[str, Any]] = []
         for island_id in sorted(self._launched_islands):
@@ -284,7 +252,6 @@ class Master:
         stream: str,
         failure: Exception | None,
     ) -> RunSummary:
-        """Write the closing diagnostics and ``run_end``, then close the writer."""
         elapsed = time.monotonic() - started
         failed_islands = [
             result
@@ -303,7 +270,7 @@ class Master:
 
         error = self._error_text(termination, failure, failed_islands)
         if self.server is not None:
-            self.server.stop()  # no island is left to talk to, and nothing may follow run_end
+            self.server.stop()
         # Closing records only follow a run_start: a stream must never begin with anything else.
         if self._run_started and self.server is not None and not self.writer.failed:
             self._warn_if_no_island_ever_connected()
@@ -345,11 +312,8 @@ class Master:
             error=error,
         )
 
+    # The backend treats a time-limited run as failed, so it gets a reason too.
     def _error_text(self, termination: str, failure: Exception | None, failed_islands: list[dict[str, Any]]) -> str | None:
-        """Why the run failed, for ``run_end.error`` and the service; None unless it failed.
-
-        The backend treats a time-limited run as failed, so it gets a reason too.
-        """
         if termination == TerminationReason.ERROR.value:
             return failure_text(failure, failed_islands)
         if termination == TerminationReason.TIME_LIMIT.value:
@@ -357,23 +321,17 @@ class Master:
         return None
 
     def _release(self) -> None:
-        """Stop the control server and remove the run's containers and network."""
         if self.server is not None:
             self.server.stop()
         if self.backend is not None:
             self.backend.cleanup()
 
+    # A stream must begin with run_start, so earlier failures only reach the master's output.
     def _note(self, message: str, **context: Any) -> None:
-        """A diagnostic, once ``run_start`` is written and unless the writer has failed.
-
-        A stream must begin with ``run_start``: when the run fails before it (the island image is
-        missing, say), the reason goes to the master's own output and the service, not the stream.
-        """
         if self._run_started and self.logger is not None and self.writer is not None and not self.writer.failed:
             self.logger.diagnostic(message, **context)
 
     def _warn_if_no_island_ever_connected(self) -> None:
-        """Say so when the islands ran but never reached the master."""
         assert self.logger is not None and self.server is not None
         if any(status.ready for status in self.server.islands.values()):
             return
@@ -391,21 +349,15 @@ class Master:
         )
 
     def _maximising(self) -> bool:
-        """Objective orientation, needed to pick the global best across islands."""
-        from benchmarks.registry import create_problem
-
         try:
             return bool(create_problem(self.config.benchmark, self.config.benchmark_params).maximising)
         except Exception:
             return False
 
 
+# SIGTERM cancels the run.
+# The last line printed says why a run failed, for when the stream couldn't be ended.
 def main() -> int:
-    """Run the master of one run, in the container the Runner service started for it.
-
-    SIGTERM cancels the run (the service sends it). Exits 1 when the run failed, printing why as
-    the last line; the service reads that line when the run could not even end its stream.
-    """
     try:
         config = RunConfig.model_validate_json(os.environ[RUN_CONFIG_ENV])
         master = Master(config, ServiceSettings.from_env())

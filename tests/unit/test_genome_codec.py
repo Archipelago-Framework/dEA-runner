@@ -1,8 +1,9 @@
-"""Genome signatures, hashes and compact encodings."""
-
 from __future__ import annotations
 
+import base64
 import math
+import struct
+from typing import Any
 
 import pytest
 
@@ -11,26 +12,54 @@ from archipelago_logging.genome import (
     GenomeEncoding,
     GenomeLogMode,
     GenomePolicy,
-    decode_compact,
     encode_compact,
     genome_hash,
     genome_signature,
 )
 
 
-def test_hash_is_32_hex_characters():
-    digest = genome_hash(GenomeEncoding.BITSTRING, [1, 0, 1])
-    assert len(digest) == 32
-    int(digest, 16)
+def _unb64(text: str) -> bytes:
+    return base64.b64decode(text.encode("ascii"))
+
+
+def _unpack_floats(text: str) -> list[float]:
+    raw = _unb64(text)
+    return list(struct.unpack(f"<{len(raw) // 8}d", raw))
+
+
+def _unpack_bits(text: str) -> list[int]:
+    length_text, _, payload = text.partition(":")
+    length = int(length_text)
+    packed = _unb64(payload)
+    return [(packed[index // 8] >> (index % 8)) & 1 for index in range(length)]
+
+
+def _unpack_ints(text: str) -> list[int]:
+    raw = _unb64(text)
+    return list(struct.unpack(f"<{len(raw) // 4}I", raw))
+
+
+def decode_compact(encoding: GenomeEncoding, payload: Any) -> Any:
+    if encoding is GenomeEncoding.BITSTRING:
+        return _unpack_bits(payload)
+    if encoding is GenomeEncoding.PERMUTATION:
+        return _unpack_ints(payload)
+    if encoding is GenomeEncoding.REAL_VECTOR:
+        return _unpack_floats(payload)
+    if encoding is GenomeEncoding.REAL_VECTOR_VELOCITY:
+        return {"x": _unpack_floats(payload["x"]), "v": _unpack_floats(payload["v"])}
+    if encoding is GenomeEncoding.REAL_VECTOR_SIGMA:
+        return {"x": _unpack_floats(payload["x"]), "sigma": _unpack_floats(payload["sigma"])}
+    if encoding is GenomeEncoding.EXPRESSION_TREE:
+        return payload
+    raise ValueError(f"unhandled genome encoding: {encoding!r}")
 
 
 def test_encodings_do_not_collide_on_identical_numbers():
-    """[1, 0, 1] as a bitstring and as a permutation are different points."""
     assert genome_hash(GenomeEncoding.BITSTRING, [1, 0, 1]) != genome_hash(GenomeEncoding.PERMUTATION, [1, 0, 1])
 
 
 def test_precision_collapses_nearby_points():
-    """Two points closer than the precision are the same STN node, by design."""
     near = genome_hash(GenomeEncoding.REAL_VECTOR, [1.000001, 2.0], precision_decimals=4)
     exact = genome_hash(GenomeEncoding.REAL_VECTOR, [1.0, 2.0], precision_decimals=4)
     assert near == exact
@@ -40,13 +69,11 @@ def test_precision_collapses_nearby_points():
 
 
 def test_negative_zero_is_normalised():
-    """-1e-9 and +1e-9 must not become distinct nodes at 4 decimal places."""
     assert genome_signature(GenomeEncoding.REAL_VECTOR, [-1e-9]) == genome_signature(GenomeEncoding.REAL_VECTOR, [1e-9])
     assert "-0.0000" not in genome_signature(GenomeEncoding.REAL_VECTOR, [-1e-9])
 
 
 def test_velocity_is_excluded_from_the_signature():
-    """Two particles at the same point are the same node, whatever their momentum."""
     slow = {"x": [1.0, 2.0], "v": [0.0, 0.0]}
     fast = {"x": [1.0, 2.0], "v": [9.9, -9.9]}
     assert genome_hash(GenomeEncoding.REAL_VECTOR_VELOCITY, slow) == genome_hash(GenomeEncoding.REAL_VECTOR_VELOCITY, fast)
@@ -72,7 +99,6 @@ def test_compact_encoding_is_lossless(encoding, genome):
 
 
 def test_compact_bitstring_preserves_length_through_padding():
-    """A 9-bit string packs into 2 bytes; the length prefix is what recovers it."""
     for length in range(1, 20):
         bits = [i % 2 for i in range(length)]
         assert decode_compact(GenomeEncoding.BITSTRING, encode_compact(GenomeEncoding.BITSTRING, bits)) == bits
@@ -90,7 +116,7 @@ def test_policy_modes():
 
 
 def test_best_individuals_are_always_logged_in_full():
-    policy = GenomePolicy(mode=GenomeLogMode.COMPACT, always_full_for_best=True)
+    policy = GenomePolicy(mode=GenomeLogMode.COMPACT)
     ordinary = policy.encode(GenomeEncoding.REAL_VECTOR, [1.0])
     best = policy.encode(GenomeEncoding.REAL_VECTOR, [1.0], is_best=True)
     assert ordinary.genome_repr_mode is GenomeLogMode.COMPACT

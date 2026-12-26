@@ -1,5 +1,3 @@
-"""Fixtures shared by the unit and integration suites."""
-
 from pathlib import Path
 
 import pytest

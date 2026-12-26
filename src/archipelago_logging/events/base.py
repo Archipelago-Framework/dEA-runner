@@ -1,5 +1,3 @@
-"""Shared fields and enumerations for runner events."""
-
 from __future__ import annotations
 
 from enum import Enum
@@ -8,8 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class EventType(str, Enum):
-    """The ``type`` discriminator. Adding a member is a MINOR schema change."""
-
     RUN_START = "run_start"
     ISLAND_START = "island_start"
     EVALUATION = "evaluation"
@@ -21,21 +17,17 @@ class EventType(str, Enum):
     DIAGNOSTIC = "diagnostic"
 
 
+# Stored beside each record so a consumer can route it without decoding the JSON.
 class RecordKind(str, Enum):
-    """The ``kind`` field of a stream entry, so a consumer can route without decoding ``data``."""
-
     ROW = "row"
     EVENT = "event"
 
     @classmethod
     def of(cls, event_type: str) -> "RecordKind":
-        """``row`` for an evaluation record, ``event`` for every other type."""
         return cls.ROW if event_type == EventType.EVALUATION.value else cls.EVENT
 
 
 class Operator(str, Enum):
-    """What produced an individual -- the label on the incoming STN edge."""
-
     INIT = "init"
     MUTATION = "mutation"
     CROSSOVER = "crossover"
@@ -49,8 +41,6 @@ class Operator(str, Enum):
 
 
 class TerminationReason(str, Enum):
-    """Why a run or an island stopped. Field is typed ``str``."""
-
     COMPLETED = "completed"
     MAX_GENERATIONS = "max_generations"
     MAX_EVALUATIONS = "max_evaluations"
@@ -61,19 +51,8 @@ class TerminationReason(str, Enum):
     ABORTED = "aborted"
 
 
-class DiagnosticLevel(str, Enum):
-    """Severity of a diagnostic record."""
-
-    INFO = "info"
-    WARNING = "warning"
-    ERROR = "error"
-
-
 class BaseEvent(BaseModel):
-    """Fields present on every record in the stream."""
-
-    # JSON has no inf or NaN: Pydantic would write them as null, leaving a record no reader
-    # accepts. Rejecting them here fails the write that produced one, loudly.
+    # JSON has no inf or NaN, and Pydantic would write them as null.
     model_config = ConfigDict(extra="forbid", use_enum_values=True, validate_assignment=False, allow_inf_nan=False)
 
     type: str = Field(description="Event discriminator; one of EventType.")
@@ -104,13 +83,10 @@ class BaseEvent(BaseModel):
     )
 
     def to_json_line(self) -> str:
-        """Serialise to a single JSON Lines record (no trailing newline)."""
         return self.model_dump_json(exclude_none=True)
 
 
 class IslandEvent(BaseEvent):
-    """A record written by an island, which always says which island and at what generation."""
-
     island_id: int = Field(description="Island that wrote this record.")
     generation: int = Field(
         description="The island's logical generation when the record was written. Islands are asynchronous: equal generation numbers on two islands do NOT imply the same wall-clock moment.",

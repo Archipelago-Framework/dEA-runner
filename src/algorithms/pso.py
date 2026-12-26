@@ -1,5 +1,3 @@
-"""Particle Swarm Optimization."""
-
 from __future__ import annotations
 
 from typing import Any, Sequence
@@ -12,12 +10,8 @@ from benchmarks.base import Domain
 from .base import Algorithm, Individual, IslandContext, Particle
 from .diversity import mean_pairwise_euclidean
 
-__all__ = ["ParticleSwarmOptimization"]
-
 
 class ParticleSwarmOptimization(Algorithm):
-    """PSO with inertia or constriction, and a global or ring topology."""
-
     name = "pso"
     supported_domains = frozenset({Domain.CONTINUOUS})
     genome_encoding = GenomeEncoding.REAL_VECTOR_VELOCITY
@@ -82,7 +76,6 @@ class ParticleSwarmOptimization(Algorithm):
         }
 
     def genome_for_log(self, individual: Individual) -> Any:
-        """Position and velocity together; the hash uses position alone."""
         velocity = getattr(individual, "velocity", None)
         return {
             "x": individual.genome,
@@ -90,7 +83,6 @@ class ParticleSwarmOptimization(Algorithm):
         }
 
     def initialize(self, population_size: int) -> list[Individual]:
-        """Uniform positions; velocities uniform in ``+/- v_max``."""
         particles: list[Particle] = []
         for _ in range(population_size):
             position = self.problem.random_solution(self.rng)
@@ -108,7 +100,6 @@ class ParticleSwarmOptimization(Algorithm):
         return evaluated
 
     def _informant_indices(self, population_size: int) -> np.ndarray:
-        """Index of each particle's best informant under the configured topology."""
         best_fitnesses = np.array(
             [getattr(particle, "best_fitness", particle.fitness) for particle in self._population],
             dtype=float,
@@ -127,14 +118,12 @@ class ParticleSwarmOptimization(Algorithm):
         return informants
 
     def _inertia(self) -> float:
-        """Linearly decreasing inertia weight."""
         if self.total_generations is None or self.total_generations <= 1:
             return self.inertia_initial
         progress = min(1.0, self._generation / (self.total_generations - 1))
         return self.inertia_initial + progress * (self.inertia_final - self.inertia_initial)
 
     def step(self, population: list[Individual]) -> list[Individual]:
-        """One swarm update: velocities, positions, personal bests."""
         self._population = population
         informants = self._informant_indices(len(population))
         weight = self._inertia()
@@ -189,11 +178,9 @@ class ParticleSwarmOptimization(Algorithm):
         return updated
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
-        """Mean pairwise Euclidean distance across particle positions."""
         return mean_pairwise_euclidean([ind.genome for ind in population], self.rng, normaliser=self._diagonal)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
-        """Transfer position, velocity and personal best."""
         velocity = getattr(individual, "velocity", None)
         best_genome = getattr(individual, "best_genome", None)
         return {
@@ -206,7 +193,6 @@ class ParticleSwarmOptimization(Algorithm):
         }
 
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
-        """Rebuild a particle, and its velocity, from a payload."""
         position = np.asarray(payload["genome"], dtype=float)
         velocity = payload.get("velocity")
         best_genome = payload.get("best_genome")

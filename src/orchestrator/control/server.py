@@ -1,5 +1,3 @@
-"""Master-side control server: the migration broker."""
-
 from __future__ import annotations
 
 import random
@@ -10,18 +8,14 @@ from typing import Any
 
 from archipelago_logging import EventLogger, MigrationIdMinter, wall_now
 
-from .protocol import Op, ProtocolError, iter_messages, recv_message, send_message
+from ..migration.topology import Topology
 from ..redis_stream import BrokerError
 from ..seeding import seed_for_broker
-from ..migration.topology import Topology
-
-__all__ = ["ControlServer", "IslandStatus", "PendingMigration"]
+from .protocol import Op, ProtocolError, iter_messages, recv_message, send_message
 
 
 @dataclass
 class PendingMigration:
-    """One dispatched migration waiting for its destination island to collect it."""
-
     migration_id: str
     source_island: int
     dest_island: int
@@ -36,8 +30,6 @@ class PendingMigration:
 
 @dataclass
 class IslandStatus:
-    """What the master knows about one island."""
-
     island_id: int
     connected: bool = False
     ready: bool = False
@@ -54,8 +46,6 @@ class IslandStatus:
 
 
 class ControlServer:
-    """The master's TCP endpoint. Start with :meth:`start`, stop with :meth:`stop`."""
-
     def __init__(
         self,
         *,
@@ -94,23 +84,18 @@ class ControlServer:
 
     @property
     def address(self) -> tuple[str, int]:
-        """The bound ``(host, port)``. Valid only after :meth:`start`."""
         if self._server is None:
             raise RuntimeError("control server has not been started")
         return self._server.server_address[0], self._server.server_address[1]
 
     def start(self) -> tuple[str, int]:
-        """Bind and begin accepting connections."""
         outer = self
 
         class Handler(socketserver.StreamRequestHandler):
-            """Serves one island's control connection, introduced by its first line."""
-
             timeout = None
             disable_nagle_algorithm = True
 
             def handle(self) -> None:
-                """Read the island's introduction, then serve its requests."""
                 try:
                     hello = recv_message(self.rfile)
                 except (ProtocolError, OSError):
@@ -118,8 +103,6 @@ class ControlServer:
                 outer._handle_control(self, int(hello["island_id"]), hello)
 
         class Server(socketserver.ThreadingTCPServer):
-            """Threaded TCP server, one thread per island connection."""
-
             allow_reuse_address = True
             daemon_threads = True
 
@@ -129,16 +112,14 @@ class ControlServer:
 
         return self.address
 
-    def stop(self, timeout: float = 10.0) -> None:
-        """Stop accepting connections and join the server thread."""
+    def stop(self) -> None:
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
         if self._server_thread is not None:
-            self._server_thread.join(timeout=timeout)
+            self._server_thread.join(timeout=10)
 
     def _handle_control(self, handler: socketserver.StreamRequestHandler, island_id: int, hello: dict[str, Any]) -> None:
-        """Serve one island's request/response control channel."""
         with self._lock:
             status = self.islands.setdefault(island_id, IslandStatus(island_id=island_id))
             status.connected = True
@@ -155,12 +136,8 @@ class ControlServer:
             with self._lock:
                 self.islands[island_id].connected = False
 
+    # Dropped once the writer has failed or closed, because nothing may follow run_end.
     def _note(self, message: str, **context: Any) -> None:
-        """A diagnostic from a connection thread.
-
-        Dropped if the master's writer has failed or closed: the master's own loop notices a
-        failed writer and ends the run, and nothing may follow ``run_end``.
-        """
         try:
             self.logger.diagnostic(message, **context)
         except (BrokerError, RuntimeError):
@@ -210,7 +187,6 @@ class ControlServer:
         return {"ok": False, "error": f"unknown control operation {operation!r}"}
 
     def _destinations(self, source_island: int) -> list[int]:
-        """Resolve which neighbours receive this island's migrants."""
         neighbours = list(self.topology.get(source_island, []))
         if not neighbours:
             return []
@@ -272,7 +248,6 @@ class ControlServer:
         return {"ok": True, "dispatched": dispatched}
 
     def _handle_poll(self, island_id: int) -> dict[str, Any]:
-        """Hand over everything queued for this island, and clear the queue."""
         with self._lock:
             queue = self._pending.get(island_id, [])
             self._pending[island_id] = []
@@ -283,7 +258,6 @@ class ControlServer:
         return {"ok": True, "deliveries": [vars(item).copy() for item in queue]}
 
     def summary(self) -> dict[str, Any]:
-        """Per-island status for ``run_end.per_island``."""
         with self._lock:
             return {
                 str(island): {

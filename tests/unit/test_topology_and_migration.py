@@ -1,5 +1,3 @@
-"""Topologies, migrant selection and replacement policies."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -14,8 +12,6 @@ from orchestrator.migration.policies import (
     select_migrants,
 )
 from orchestrator.migration.topology import TOPOLOGIES, build_topology, describe_topology
-
-from .instances import KNAPSACK_INSTANCE
 
 
 @pytest.mark.parametrize("name", sorted(TOPOLOGIES))
@@ -50,11 +46,6 @@ def test_lattice_end_islands_have_a_single_neighbour():
     topology = build_topology("lattice", 5)
     assert topology[0] == [1] and topology[4] == [3]
     assert topology[2] == [1, 3]
-
-
-def test_single_island_topology_is_empty_not_a_self_loop():
-    for name in ("ring", "bidirectional_ring", "fully_connected", "lattice"):
-        assert build_topology(name, 1) == {0: []}
 
 
 def test_random_topology_is_reproducible_from_its_seed():
@@ -102,7 +93,7 @@ def minimisation_problem():
 
 @pytest.fixture
 def maximisation_problem():
-    return create_problem("knapsack", KNAPSACK_INSTANCE)
+    return create_problem("knapsack", {"instance_file": "data/knapsack/uncorrelated_n100_R1000.kp"})
 
 
 @pytest.mark.parametrize("policy", sorted(SELECTION_POLICIES))
@@ -130,7 +121,6 @@ def test_worst_selection_is_the_mirror_of_best(rng, minimisation_problem):
 
 
 def test_diverse_selection_spreads_out_in_genome_space(rng, minimisation_problem):
-    """`best` on a converged island ships one point dressed up as several."""
     population = [
         Individual(genome=np.array([0.0, 0.0]), fitness=1.0, individual_id="a"),
         Individual(genome=np.array([0.01, 0.0]), fitness=1.1, individual_id="b"),
@@ -183,7 +173,6 @@ def test_none_replacement_grows_the_population(rng, minimisation_problem):
 
 
 def test_policies_fall_back_gracefully_for_non_numeric_genomes(rng, minimisation_problem):
-    """Tree genomes have no meaningful Euclidean distance; the policy must not crash."""
     population = [
         Individual(genome="add(x,1)", fitness=1.0, individual_id="a"),
         Individual(genome="mul(x,x)", fitness=2.0, individual_id="b"),

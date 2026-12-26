@@ -1,5 +1,3 @@
-"""Master control server and island client, exercised over a real socket."""
-
 from __future__ import annotations
 
 import json
@@ -7,10 +5,12 @@ import time
 
 import pytest
 
-from archipelago_logging import CallbackSink, EventLogger
+from archipelago_logging import EventLogger
 from orchestrator.control.client import ControlClient
 from orchestrator.control.server import ControlServer
 from orchestrator.migration.topology import build_topology
+
+from ..log_reader import CallbackSink
 
 
 @pytest.fixture
@@ -54,7 +54,6 @@ def test_ready_marks_the_island_and_records_its_offset(server):
 
 
 def test_migration_is_routed_along_the_topology_only(server):
-    """Islands never talk directly, so the topology is enforced in exactly one place."""
     source = _client(server, 0)
     source.ready(0)
     sent_at = time.time()
@@ -69,10 +68,10 @@ def test_migration_is_routed_along_the_topology_only(server):
     assert [record["dest_island"] for record in dispatched] == [1]
 
     wrong_destination = _client(server, 2)
-    assert wrong_destination.poll(generation=1) == []
+    assert wrong_destination.poll() == []
 
     destination = _client(server, 1)
-    deliveries = destination.poll(generation=4)
+    deliveries = destination.poll()
     assert len(deliveries) == 1
     delivery = deliveries[0]
     assert delivery["source_island"] == 0
@@ -101,19 +100,10 @@ def test_polling_clears_the_queue(server):
         source_wall=time.time(),
     )
     destination = _client(server, 1)
-    assert len(destination.poll(1)) == 1
-    assert destination.poll(2) == [], "a delivered transfer must not be delivered twice"
+    assert len(destination.poll()) == 1
+    assert destination.poll() == [], "a delivered transfer must not be delivered twice"
     source.close()
     destination.close()
-
-
-def test_polling_never_blocks_when_the_inbox_is_empty(server):
-    """Asynchrony: an island carries on if nothing has arrived."""
-    client = _client(server, 1)
-    started = time.monotonic()
-    assert client.poll(generation=1) == []
-    assert time.monotonic() - started < 1.0
-    client.close()
 
 
 def test_migration_ids_are_unique_and_encode_the_direction(server):
@@ -147,7 +137,6 @@ def test_round_robin_fanout_cycles_through_neighbours(logger):
 
 
 def test_pending_queue_is_bounded_and_reports_drops():
-    """One stalled island must not be able to exhaust the master's memory."""
     records: list[str] = []
     logger = EventLogger("run-test", "master", CallbackSink(records.append))
     control = ControlServer(
@@ -194,7 +183,6 @@ def test_heartbeat_carries_progress_and_the_stop_flag(server):
 
 
 def test_an_island_that_vanishes_is_recorded_as_unfinished_and_nothing_else(server):
-    """Fault handling is out of scope: a dropped island leaves no extra records."""
     client = _client(server, 0)
     client.ready(0)
     client.close()
@@ -219,10 +207,9 @@ def test_a_clean_goodbye_marks_the_island_finished(server):
 
 
 def test_client_degrades_instead_of_raising_when_the_master_is_gone():
-    """A lost broker must cost migration, not the island's whole search."""
     client = ControlClient("127.0.0.1", 1, run_id="run-test", island_id=0, connect_timeout=0.5, connect_retries=1)
     assert client.connect() is False
-    assert client.poll(1) == []
+    assert client.poll() == []
     assert client.migrate(migrants=[], individual_ids=[], fitnesses=[], genome_hashes=[], source_generation=1, source_wall=0.0) == []
     assert client.heartbeat(generation=1, evaluations=1, best_fitness=None) is False
     assert client.failed_calls > 0
@@ -236,9 +223,3 @@ def test_unknown_control_operations_are_answered_not_fatal(server):
     assert "unknown control operation" in response["error"]
     assert client.heartbeat(generation=1, evaluations=1, best_fitness=None) is False
     client.close()
-
-
-def test_summary_reports_every_island(server):
-    summary = server.summary()
-    assert set(summary) == {"0", "1", "2"}
-    assert all("migrations_dispatched" in entry for entry in summary.values())

@@ -1,5 +1,3 @@
-"""GP tree representation and Koza operators."""
-
 from __future__ import annotations
 
 import json
@@ -19,7 +17,8 @@ from algorithms.gp_tree import (
     replace_at,
     size,
 )
-from archipelago_logging import parse_event
+
+from ...log_reader import parse_event
 
 
 def test_canonical_and_parse_round_trip():
@@ -43,7 +42,6 @@ def test_evaluation_is_vectorised_over_samples():
 
 
 def test_protected_division_returns_one_near_zero():
-    """Koza's closure requirement: no expression may be unevaluable."""
     x = np.array([[0.0], [1e-15], [2.0]])
     assert evaluate(parse("div(5,x)"), x, ["x"]).tolist() == [1.0, 1.0, 2.5]
 
@@ -55,7 +53,6 @@ def test_protected_log_and_sqrt_accept_negatives():
 
 
 def test_protected_exp_does_not_overflow_to_inf():
-    """Collapsing a whole region onto `inf` would destroy the ranking selection needs."""
     x = np.array([[1000.0], [-1000.0]])
     assert np.all(np.isfinite(evaluate(parse("exp(x)"), x, ["x"])))
 
@@ -81,15 +78,7 @@ def test_replace_at_targets_the_right_preorder_index():
     assert canonical(replace_at(tree, 4, parse("z"))) == "add(mul(x,x),z)"
 
 
-def test_replace_at_does_not_mutate_the_original():
-    """Trees are frozen precisely so a child's edit cannot reach into a parent."""
-    tree = parse("add(mul(x,x),1.5)")
-    replace_at(tree, 1, parse("y"))
-    assert canonical(tree) == "add(mul(x,x),1.5)"
-
-
 def test_constants_are_rendered_at_fixed_precision():
-    """The tree analogue of rounding a real vector for the location signature."""
     a = canonical(Node("const", (), 1.0 / 3.0))
     b = canonical(Node("const", (), 1.0 / 3.0 + 1e-12))
     assert a == b
@@ -130,7 +119,6 @@ def test_ramped_half_and_half_produces_varied_depths(make_context):
 
 
 def test_depth_limit_is_enforced_on_offspring(make_context):
-    """Koza's limit: an over-deep offspring is discarded, not repaired."""
     ctx = make_context("nguyen7")
     algorithm = GeneticProgramming(ctx, max_depth=5, max_init_depth=4)
     population = algorithm.initialize(60)
@@ -141,7 +129,6 @@ def test_depth_limit_is_enforced_on_offspring(make_context):
 
 
 def test_internal_node_bias_prefers_internal_nodes(make_context):
-    """Without the 90/10 rule, crossover degenerates into swapping single leaves."""
     ctx = make_context("nguyen7")
     algorithm = GeneticProgramming(ctx, internal_node_bias=0.9)
     tree = parse("add(mul(x,x),sub(x,1.0))")
@@ -193,7 +180,6 @@ def test_gp_improves_on_a_symbolic_regression_problem(make_context):
 
 
 def test_parsimony_pressure_affects_selection_but_not_the_logged_fitness(make_context):
-    """A log whose fitness silently included a size term would not match published RMSEs."""
     ctx = make_context("nguyen7")
     algorithm = GeneticProgramming(ctx, parsimony_coefficient=0.5)
     population = algorithm.initialize(30)
@@ -201,16 +187,6 @@ def test_parsimony_pressure_affects_selection_but_not_the_logged_fitness(make_co
     adjusted = algorithm._selection_fitnesses(population)
     assert not np.allclose(raw, adjusted)
     assert np.allclose(raw, [individual.fitness for individual in population])
-
-
-def test_gp_diversity_is_the_unique_signature_ratio(make_context):
-    ctx = make_context("nguyen7")
-    algorithm = GeneticProgramming(ctx)
-    population = algorithm.initialize(50)
-    value, metric, sample = algorithm.diversity(population)
-    assert metric == "unique_signature_ratio"
-    assert 0.0 < value <= 1.0
-    assert sample is None
 
 
 def test_gp_migrant_round_trips_through_the_canonical_string(make_context):

@@ -1,5 +1,3 @@
-"""Expression trees for Genetic Programming: primitives, evaluation, parsing."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,50 +5,29 @@ from typing import Callable, Iterator, Sequence
 
 import numpy as np
 
-__all__ = [
-    "Primitive",
-    "Node",
-    "FUNCTION_SETS",
-    "PRIMITIVES",
-    "canonical",
-    "parse",
-    "evaluate",
-    "iter_nodes",
-    "replace_at",
-    "depth",
-    "size",
-]
-
-CONSTANT_PRECISION = 6
-
 
 @dataclass(frozen=True)
 class Primitive:
-    """A function-set member: a name, an arity, and a vectorised implementation."""
-
     name: str
     arity: int
     call: Callable[..., np.ndarray]
 
 
+# Koza's protected division returns 1.0 where |b| is negligible.
 def _protected_division(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Koza's protected division: ``a / b``, or 1.0 where ``|b|`` is negligible."""
     return np.where(np.abs(b) < 1e-12, 1.0, a / np.where(np.abs(b) < 1e-12, 1.0, b))
 
 
 def _protected_log(a: np.ndarray) -> np.ndarray:
-    """``log(|a|)``, and 0.0 at zero."""
     magnitude = np.abs(a)
     return np.where(magnitude < 1e-12, 0.0, np.log(np.where(magnitude < 1e-12, 1.0, magnitude)))
 
 
 def _protected_sqrt(a: np.ndarray) -> np.ndarray:
-    """``sqrt(|a|)``."""
     return np.sqrt(np.abs(a))
 
 
 def _protected_exp(a: np.ndarray) -> np.ndarray:
-    """``exp(a)`` with the argument clipped to avoid overflow to ``inf``."""
     return np.exp(np.clip(a, -60.0, 60.0))
 
 
@@ -80,29 +57,23 @@ FUNCTION_SETS: dict[str, tuple[str, ...]] = {
 
 @dataclass(frozen=True)
 class Node:
-    """One node of an expression tree."""
-
     symbol: str
     children: tuple["Node", ...] = ()
     value: float | None = None
 
     @property
     def is_terminal(self) -> bool:
-        """True for a leaf: a variable or a constant."""
         return not self.children
 
     @property
     def is_constant(self) -> bool:
-        """True for a constant leaf."""
         return self.symbol == "const"
 
     def __call__(self, x: np.ndarray, variables: Sequence[str]) -> np.ndarray:
-        """Evaluate over a design matrix of shape ``(n_samples, n_variables)``."""
         return evaluate(self, x, variables)
 
 
 def evaluate(node: Node, x: np.ndarray, variables: Sequence[str]) -> np.ndarray:
-    """Vectorised recursive evaluation of a tree over all samples at once."""
     rows = x.shape[0]
     if node.is_constant:
         return np.full(rows, float(node.value))
@@ -119,20 +90,17 @@ def evaluate(node: Node, x: np.ndarray, variables: Sequence[str]) -> np.ndarray:
 
 
 def canonical(node: Node) -> str:
-    """Parenthesised prefix rendering; the tree's location signature."""
     if node.is_constant:
-        return f"{float(node.value):.{CONSTANT_PRECISION}g}"
+        return f"{float(node.value):.6g}"
     if node.is_terminal:
         return node.symbol
     return f"{node.symbol}({','.join(canonical(child) for child in node.children)})"
 
 
 def parse(text: str) -> Node:
-    """Inverse of :func:`canonical`. Used to rebuild a migrated tree."""
     position = 0
 
     def parse_node() -> Node:
-        """Consume one node and its arguments from the token stream."""
         nonlocal position
         start = position
         while position < len(text) and text[position] not in "(),":
@@ -168,29 +136,25 @@ def parse(text: str) -> Node:
     return root
 
 
+# Preorder, so index i addresses the same subtree as in replace_at.
 def iter_nodes(node: Node) -> Iterator[Node]:
-    """Preorder traversal. Index *i* of this sequence addresses a subtree."""
     yield node
     for child in node.children:
         yield from iter_nodes(child)
 
 
 def size(node: Node) -> int:
-    """Number of nodes."""
     return 1 + sum(size(child) for child in node.children)
 
 
 def depth(node: Node) -> int:
-    """Depth in edges: a lone terminal has depth 0."""
     return 0 if node.is_terminal else 1 + max(depth(child) for child in node.children)
 
 
 def replace_at(node: Node, index: int, replacement: Node) -> Node:
-    """Return a copy of ``node`` with the preorder-``index`` subtree replaced."""
     counter = 0
 
     def rebuild(current: Node) -> Node:
-        """Copy the tree, swapping in the replacement at the target index."""
         nonlocal counter
         here = counter
         counter += 1

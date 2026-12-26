@@ -1,10 +1,3 @@
-"""The run's Redis stream, against real Redis 7 and Valkey 8.
-
-The writer lands every record exactly once, in the order written: whether Redis is paused, out
-of memory, or the connection drops on either side of the server. The reader checks each entry's
-shape, and the reachability check fails fast.
-"""
-
 from __future__ import annotations
 
 import json
@@ -14,18 +7,18 @@ import uuid
 
 import pytest
 
-from archipelago_logging import LogValidationError, RecordKind, new_run_id
+from archipelago_logging import RecordKind
 from orchestrator.config import RunConfig
 from orchestrator.master import Master
 from orchestrator.redis_stream import (
     BrokerError,
     RedisStreamWriter,
     ping_broker,
-    read_stream,
     stream_key,
     stream_length,
 )
 
+from ..log_reader import LogValidationError, new_run_id, read_stream
 from .redis_proxy import SeveringProxy
 from .support import create_stream, settings_for
 
@@ -121,7 +114,6 @@ def test_flush_returns_only_once_redis_has_acknowledged_everything(broker):
 
 
 def test_writers_interleave_but_each_keeps_its_own_order(broker):
-    """Islands share one stream; only each island's own order is promised."""
     key = _key(broker)
     writers = {f"island:{island}": _writer(broker.url, key) for island in range(4)}
 
@@ -174,7 +166,6 @@ def test_the_producer_waits_while_redis_is_paused_and_nothing_is_lost(broker):
 
 
 def test_a_batch_held_past_the_socket_timeout_lands_once(broker):
-    """Each timeout leaves a batch queued behind the pause; none of those copies may run."""
     key = _key(broker)
     client = broker.client()
     lines = [_line(seq) for seq in range(300)]
@@ -233,7 +224,6 @@ def test_a_batch_lost_before_redis_received_it_is_sent_again(broker):
 
 
 def test_a_batch_stranded_on_a_silent_connection_never_runs_late(broker):
-    """Redis keeps a partitioned connection, and the batch it holds, until something kills it."""
     proxy = SeveringProxy(broker.port)
     key = _key(broker)
     client = broker.client()
@@ -259,7 +249,6 @@ def test_a_batch_stranded_on_a_silent_connection_never_runs_late(broker):
 
 
 def test_out_of_memory_is_retried_until_it_clears(broker):
-    """Memory can come back, as finished runs' streams are deleted."""
     key = _key(broker)
     client = broker.client()
     lines = [_line(seq) for seq in range(10)]
@@ -359,7 +348,6 @@ def test_a_stream_that_does_not_exist_fails_the_writer_and_is_not_created(broker
 
 
 def test_a_used_run_id_is_refused_before_anything_is_written(run_broker):
-    """A second run in one stream would break run_start-first for the backend's workers."""
     run_id = new_run_id()
     key = stream_key(run_id)
     client = run_broker.client()

@@ -1,12 +1,8 @@
-"""Island interconnection topologies."""
-
 from __future__ import annotations
 
 from typing import Any, Callable
 
 import numpy as np
-
-__all__ = ["build_topology", "TOPOLOGIES", "describe_topology", "Topology"]
 
 Topology = dict[int, list[int]]
 
@@ -17,7 +13,6 @@ def _validate(count: int) -> None:
 
 
 def ring(count: int, **_: Any) -> Topology:
-    """Unidirectional ring: ``i -> (i + 1) mod n``."""
     _validate(count)
     if count == 1:
         return {0: []}
@@ -25,7 +20,6 @@ def ring(count: int, **_: Any) -> Topology:
 
 
 def bidirectional_ring(count: int, **_: Any) -> Topology:
-    """Ring with edges in both directions. Mixes about twice as fast as ``ring``."""
     _validate(count)
     if count == 1:
         return {0: []}
@@ -35,13 +29,11 @@ def bidirectional_ring(count: int, **_: Any) -> Topology:
 
 
 def fully_connected(count: int, **_: Any) -> Topology:
-    """Every island sends to every other. Fastest mixing, least diversity."""
     _validate(count)
     return {island: [other for other in range(count) if other != island] for island in range(count)}
 
 
 def star(count: int, hub: int = 0, **_: Any) -> Topology:
-    """All spokes exchange with a single hub island."""
     _validate(count)
     if not 0 <= hub < count:
         raise ValueError(f"star hub {hub} is not a valid island id for {count} islands")
@@ -55,7 +47,6 @@ def star(count: int, hub: int = 0, **_: Any) -> Topology:
 
 
 def random_graph(count: int, degree: int = 2, seed: int = 0, **_: Any) -> Topology:
-    """Each island sends to ``degree`` others, chosen uniformly without replacement."""
     _validate(count)
     if degree < 0:
         raise ValueError("random topology degree must be non-negative")
@@ -73,7 +64,6 @@ def random_graph(count: int, degree: int = 2, seed: int = 0, **_: Any) -> Topolo
 
 
 def torus(count: int, rows: int | None = None, **_: Any) -> Topology:
-    """2-D wrap-around grid; each island's four grid neighbours."""
     _validate(count)
     if rows is None:
         rows = max(
@@ -98,8 +88,8 @@ def torus(count: int, rows: int | None = None, **_: Any) -> Topology:
     return topology
 
 
+# A bidirectional ring without the wrap-around.
 def lattice(count: int, **_: Any) -> Topology:
-    """Open 1-D chain: like ``bidirectional_ring`` but without the wrap-around."""
     _validate(count)
     topology: Topology = {}
     for island in range(count):
@@ -124,7 +114,6 @@ TOPOLOGIES: dict[str, Callable[..., Topology]] = {
 
 
 def build_topology(name: str, count: int, **params: Any) -> Topology:
-    """Construct a topology by name."""
     key = name.lower()
     if key not in TOPOLOGIES:
         raise ValueError(f"unknown topology {name!r}; available: {sorted(TOPOLOGIES)}")
@@ -135,7 +124,6 @@ def build_topology(name: str, count: int, **params: Any) -> Topology:
 
 
 def describe_topology(name: str, count: int, topology: Topology, **params: Any) -> dict[str, Any]:
-    """Summary written into ``run_start.migration``."""
     incoming: dict[int, list[int]] = {island: [] for island in range(count)}
     for source, destinations in topology.items():
         for destination in destinations:

@@ -1,18 +1,17 @@
-"""Seeded algorithms and in-memory logging for unit tests."""
-
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
 from algorithms.base import IslandContext
-from archipelago_logging import CallbackSink, EventLogger, GenomePolicy, new_run_id
+from archipelago_logging import EventLogger, GenomePolicy
 from benchmarks.registry import create_problem
+
+from ..log_reader import CallbackSink, new_run_id
 
 
 @pytest.fixture
 def rng() -> np.random.Generator:
-    """A seeded generator, so a failing test fails the same way twice."""
     return np.random.default_rng(20260902)
 
 
@@ -23,14 +22,11 @@ def captured_lines() -> list[str]:
 
 @pytest.fixture
 def logger(captured_lines: list[str]) -> EventLogger:
-    """An EventLogger writing into a list, for asserting on exact emitted bytes."""
     return EventLogger(new_run_id(), "island:0", CallbackSink(captured_lines.append), island_id=0)
 
 
 @pytest.fixture
 def make_context(logger: EventLogger):
-    """Factory building an :class:`IslandContext` for a named benchmark."""
-
     def _make(benchmark: str, params: dict | None = None, seed: int = 7) -> IslandContext:
         problem = create_problem(benchmark, params or {})
         return IslandContext(

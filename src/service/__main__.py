@@ -1,5 +1,3 @@
-"""Run the Runner service: ``python -m service``, configured by the environment."""
-
 import uvicorn
 
 from orchestrator.settings import ServiceSettings

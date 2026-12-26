@@ -1,5 +1,3 @@
-"""0/1 Knapsack: kplib instance files."""
-
 from __future__ import annotations
 
 import re
@@ -11,18 +9,13 @@ import numpy as np
 
 from .base import BinaryProblem, ProblemEvaluation, resolve_instance_path
 
-__all__ = ["KnapsackInstance", "Knapsack", "load_knapsack_file"]
-
 
 @dataclass
 class KnapsackInstance:
-    """Item values, item weights and the sack capacity."""
-
     values: np.ndarray
     weights: np.ndarray
     capacity: float
     name: str = "knapsack"
-    optimum: float | None = None
     source: str = "file"
 
     def __post_init__(self) -> None:
@@ -39,12 +32,10 @@ class KnapsackInstance:
 
     @property
     def n(self) -> int:
-        """Number of items."""
         return int(self.values.size)
 
 
 def load_knapsack_file(path: str | Path) -> KnapsackInstance:
-    """Parse a 0/1 knapsack instance file. Relative paths are repo-root-relative."""
     path = resolve_instance_path(path, what="knapsack instance file")
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("-")]
@@ -61,7 +52,6 @@ def load_knapsack_file(path: str | Path) -> KnapsackInstance:
 
 
 def _parse_kplib(lines: list[str], path: Path) -> KnapsackInstance:
-    """Parse the Knapsack Problem Library layout."""
     try:
         count = int(lines[0])
         capacity = float(lines[1])
@@ -90,8 +80,6 @@ def _parse_kplib(lines: list[str], path: Path) -> KnapsackInstance:
 
 
 class Knapsack(BinaryProblem):
-    """0/1 Knapsack as a binary-encoded maximisation problem."""
-
     maximising = True
 
     def __init__(self, instance_file: str, **params: Any) -> None:
@@ -104,12 +92,9 @@ class Knapsack(BinaryProblem):
         )
         self.instance = instance
         self.name = f"knapsack:{instance.name}"
-        self.known_optimum = instance.optimum
-
         self.penalty = float(np.max(instance.values / instance.weights))
 
     def evaluate(self, genome: Sequence[int]) -> ProblemEvaluation:
-        """Score one selection, penalising any capacity overflow."""
         bits = np.asarray(genome, dtype=np.int8)
         total_value = float(bits @ self.instance.values)
         total_weight = float(bits @ self.instance.weights)
@@ -132,7 +117,6 @@ class Knapsack(BinaryProblem):
         }
 
     def describe(self) -> dict[str, Any]:
-        """Instance facts recorded in island_start.benchmark_params."""
         return {
             **super().describe(),
             "instance_name": self.instance.name,

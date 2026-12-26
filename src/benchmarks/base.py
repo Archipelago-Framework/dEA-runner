@@ -1,5 +1,3 @@
-"""Problem abstraction shared by every algorithm."""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -10,25 +8,10 @@ from typing import Any, Sequence
 
 import numpy as np
 
-__all__ = [
-    "Domain",
-    "ProblemEvaluation",
-    "Problem",
-    "ContinuousProblem",
-    "BinaryProblem",
-    "PermutationProblem",
-    "RegressionProblem",
-    "DATA_ROOT",
-    "resolve_instance_path",
-]
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-
-DATA_ROOT = REPOSITORY_ROOT / "data"
 
 
 def resolve_instance_path(path: str | Path, *, what: str = "instance file") -> Path:
-    """Resolve a configured instance path, and fail loudly if it is not there."""
     candidate = Path(path)
     resolved = candidate if candidate.is_absolute() else REPOSITORY_ROOT / candidate
     if not resolved.exists():
@@ -41,8 +24,6 @@ def resolve_instance_path(path: str | Path, *, what: str = "instance file") -> P
 
 
 class Domain(str, Enum):
-    """The kind of search space a problem defines."""
-
     CONTINUOUS = "continuous"
     BINARY = "binary"
     PERMUTATION = "permutation"
@@ -51,8 +32,6 @@ class Domain(str, Enum):
 
 @dataclass(frozen=True)
 class ProblemEvaluation:
-    """Result of evaluating one candidate solution."""
-
     fitness: float
     objective: float | None = None
     feasible: bool | None = None
@@ -64,8 +43,6 @@ class ProblemEvaluation:
 
 
 class Problem(ABC):
-    """Base class for every benchmark problem."""
-
     name: str = "unnamed"
     domain: Domain = Domain.CONTINUOUS
     maximising: bool = False
@@ -76,18 +53,16 @@ class Problem(ABC):
 
     @abstractmethod
     def evaluate(self, genome: Any) -> ProblemEvaluation:
-        """Evaluate one candidate solution."""
+        pass
 
     @abstractmethod
     def random_solution(self, rng: np.random.Generator) -> Any:
-        """Sample one uniformly random legal point in the search space."""
+        pass
 
     def is_better(self, a: float, b: float) -> bool:
-        """``True`` if fitness ``a`` is strictly better than ``b``."""
         return a > b if self.maximising else a < b
 
     def worst_possible(self) -> float:
-        """The identity element for "best so far" accumulation."""
         return float("-inf") if self.maximising else float("inf")
 
     # The problem as run_start.datasets.problem logs it: its type, the instance it evaluated and the scoring settings.
@@ -96,7 +71,6 @@ class Problem(ABC):
         return None
 
     def describe(self) -> dict[str, Any]:
-        """JSON-serialisable description, logged in ``island_start.benchmark_params``."""
         return {
             "name": self.name,
             "domain": self.domain.value,
@@ -110,7 +84,6 @@ class Problem(ABC):
 
 
 def _jsonable(value: Any) -> Any:
-    """Reduce numpy and other non-JSON types for the ``describe`` payload."""
     if isinstance(value, np.ndarray):
         if value.size > 64:
             return {
@@ -132,8 +105,6 @@ def _jsonable(value: Any) -> Any:
 
 
 class ContinuousProblem(Problem):
-    """A box-constrained real-valued minimisation (or maximisation) problem."""
-
     domain = Domain.CONTINUOUS
 
     def __init__(self, dimension: int, lower: float | Sequence[float], upper: float | Sequence[float], **params: Any) -> None:
@@ -147,18 +118,10 @@ class ContinuousProblem(Problem):
             raise ValueError("every lower bound must be strictly below its upper bound")
 
     def random_solution(self, rng: np.random.Generator) -> np.ndarray:
-        """Draw a point uniformly from the box."""
         return rng.uniform(self.lower, self.upper)
-
-    @property
-    def range(self) -> np.ndarray:
-        """Width of the box in each dimension."""
-        return self.upper - self.lower
 
 
 class BinaryProblem(Problem):
-    """A fixed-length binary-string problem."""
-
     domain = Domain.BINARY
 
     def __init__(self, dimension: int, **params: Any) -> None:
@@ -166,13 +129,10 @@ class BinaryProblem(Problem):
         self.dimension = int(dimension)
 
     def random_solution(self, rng: np.random.Generator) -> np.ndarray:
-        """Draw a uniform random bitstring."""
         return rng.integers(0, 2, size=self.dimension, dtype=np.int8)
 
 
 class PermutationProblem(Problem):
-    """A problem whose solutions are permutations of ``0 .. dimension - 1``."""
-
     domain = Domain.PERMUTATION
 
     def __init__(self, dimension: int, **params: Any) -> None:
@@ -180,13 +140,10 @@ class PermutationProblem(Problem):
         self.dimension = int(dimension)
 
     def random_solution(self, rng: np.random.Generator) -> np.ndarray:
-        """Draw a uniform random permutation."""
         return rng.permutation(self.dimension)
 
 
 class RegressionProblem(Problem):
-    """A symbolic-regression problem: fit ``y`` from ``X`` with an expression tree."""
-
     domain = Domain.SYMBOLIC_REGRESSION
 
     def __init__(
@@ -212,12 +169,11 @@ class RegressionProblem(Problem):
         if self.x.shape[1] != len(self.variable_names):
             raise ValueError("variable_names must name every column of x")
 
+    # GP builds its own trees, so nothing samples genomes here.
     def random_solution(self, rng: np.random.Generator) -> Any:
-        """Unused: GP builds its own trees rather than sampling genomes."""
         raise NotImplementedError("tree initialisation belongs to the GP algorithm (ramped half-and-half), not to the benchmark")
 
     def describe(self) -> dict[str, Any]:
-        """Instance facts recorded in island_start.benchmark_params."""
         return {
             **super().describe(),
             "num_samples": int(self.x.shape[0]),

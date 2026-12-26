@@ -1,5 +1,3 @@
-"""Genetic Algorithm with config-selectable binary or permutation encoding."""
-
 from __future__ import annotations
 
 from typing import Any, Sequence
@@ -27,24 +25,6 @@ from .ga_operators import (
     uniform_crossover,
 )
 
-__all__ = [
-    "GeneticAlgorithm",
-    "tournament_selection",
-    "linear_rank_selection",
-    "one_point_crossover",
-    "two_point_crossover",
-    "uniform_crossover",
-    "bit_flip_mutation",
-    "order_crossover",
-    "partially_mapped_crossover",
-    "cycle_crossover",
-    "swap_mutation",
-    "inversion_mutation",
-    "scramble_mutation",
-    "insertion_mutation",
-]
-
-
 _BINARY_CROSSOVERS = {
     "one_point": one_point_crossover,
     "two_point": two_point_crossover,
@@ -66,8 +46,6 @@ _PERMUTATION_MUTATIONS = {
 
 
 class GeneticAlgorithm(Algorithm):
-    """Generational GA with elitism, over bitstrings or permutations."""
-
     name = "ga"
     supported_domains = frozenset({Domain.BINARY, Domain.PERMUTATION})
     genome_encoding = GenomeEncoding.BITSTRING
@@ -140,7 +118,6 @@ class GeneticAlgorithm(Algorithm):
         }
 
     def initialize(self, population_size: int) -> list[Individual]:
-        """Uniform random initialisation over the whole search space."""
         return self.ctx.evaluate_all(
             Individual(genome=self.problem.random_solution(self.rng), operator=Operator.INIT.value) for _ in range(population_size)
         )
@@ -152,7 +129,6 @@ class GeneticAlgorithm(Algorithm):
         return linear_rank_selection(fitnesses, self.rank_pressure, self.rng, self.problem.maximising, count)
 
     def _vary(self, parent_a: Individual, parent_b: Individual) -> list[Individual]:
-        """Produce two offspring, labelling each with the operators that made it."""
         do_crossover = self.rng.random() < self.crossover_rate
         if do_crossover:
             genome_a, genome_b = self._crossover(parent_a.genome, parent_b.genome, self.rng)
@@ -192,7 +168,6 @@ class GeneticAlgorithm(Algorithm):
         return offspring
 
     def step(self, population: list[Individual]) -> list[Individual]:
-        """One generational cycle: elitism, selection, variation, replacement."""
         population_size = len(population)
         fitnesses = np.fromiter((ind.fitness for ind in population), dtype=float, count=population_size)
         order = np.argsort(-fitnesses if self.problem.maximising else fitnesses)
@@ -220,14 +195,12 @@ class GeneticAlgorithm(Algorithm):
         return elites + offspring
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
-        """Hamming distance for bitstrings, position mismatch for permutations."""
         genomes = [ind.genome for ind in population]
         if self.representation == "binary":
             return mean_pairwise_hamming(genomes, self.rng)
         return mean_pairwise_position_mismatch(genomes, self.rng)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
-        """Pack an individual into a JSON-safe payload for transfer."""
         return {
             "genome": [int(value) for value in individual.genome],
             "fitness": float(individual.fitness),
@@ -235,7 +208,6 @@ class GeneticAlgorithm(Algorithm):
         }
 
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
-        """Rebuild an individual from a transferred payload."""
         dtype = np.int8 if self.representation == "binary" else int
         return Individual(
             genome=np.asarray(payload["genome"], dtype=dtype),

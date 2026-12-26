@@ -1,10 +1,3 @@
-"""Presets, and the overrides the Archipelago Backend may apply to them.
-
-A preset is one YAML file in ``presets/``, named by its file name. A run is a preset plus at most
-the override keys in :data:`OVERRIDES`, within their bounds; everything else about the run comes
-from the preset.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -19,14 +12,11 @@ from pydantic import ValidationError
 from orchestrator.config import RunConfig
 from orchestrator.migration.topology import TOPOLOGIES
 
-__all__ = ["OVERRIDES", "Preset", "InvalidRequest", "load_presets", "canonical_request"]
-
 PRESETS_DIR = Path(__file__).resolve().parents[2] / "presets"
 
 OVERRIDES: dict[str, dict[str, Any]] = {
     "num_islands": {"type": "int", "min": 4, "max": 6},
-    # The maximum is a memory bound, on the backend's side: at 500,000 one worker needed ~3.8 GB to
-    # cluster a run and two concurrent runs nearly filled its 2 GB Redis.
+    # The backend's memory sets the maximum: at 500,000, clustering one run took about 3.8 GB.
     "evaluation_budget": {"type": "int", "min": 1000, "max": 250_000},
     "target_generations": {"type": "int", "min": 2},
     "termination.stagnation_generations": {"type": "int", "min": 0},
@@ -36,17 +26,14 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "migration.num_migrants": {"type": "int", "min": 1},
     "seed": {"type": "int", "min": 0, "max": 4_294_967_295, "optional": True},
 }
-"""Every key a request may override, with its bounds, exactly as ``GET /presets`` publishes them."""
-
-_PLACEHOLDER_RUN_ID = "run-20000101T000000Z-00000000"
 
 
 class InvalidRequest(ValueError):
-    """A request the Runner refuses (422); the message is fit to show a user."""
+    pass
 
 
+# Repeated requests are compared as sent, ignoring key order.
 def canonical_request(preset: str, overrides: dict[str, Any]) -> str:
-    """The request as compared for idempotency: preset and overrides, key order ignored."""
     return json.dumps({"preset": preset, "overrides": overrides}, sort_keys=True, separators=(",", ":"))
 
 
@@ -86,7 +73,6 @@ def _check_override(key: str, value: Any) -> None:
 
 
 def _readable(error: ValidationError) -> str:
-    """A ValidationError as one sentence or a few, without Pydantic's framing."""
     parts = []
     for item in error.errors():
         message = str(item["msg"]).removeprefix("Value error, ")
@@ -97,8 +83,6 @@ def _readable(error: ValidationError) -> str:
 
 @dataclass(frozen=True)
 class Preset:
-    """One preset: its YAML document, and that document's values for every override key."""
-
     name: str
     document: dict[str, Any]
     algorithm: str
@@ -107,7 +91,6 @@ class Preset:
     defaults: dict[str, Any]
 
     def build(self, run_id: str, overrides: dict[str, Any]) -> RunConfig:
-        """The run's config: this preset with ``overrides`` applied, validated as a whole."""
         unknown = sorted(set(overrides) - set(OVERRIDES))
         if unknown:
             raise InvalidRequest(f"unknown overrides {unknown}; allowed: {sorted(OVERRIDES)}")
@@ -126,7 +109,6 @@ class Preset:
             raise InvalidRequest(_readable(exc)) from None
 
     def describe(self) -> dict[str, Any]:
-        """This preset as ``GET /presets`` lists it."""
         return {
             "preset": self.name,
             "algorithm": self.algorithm,
@@ -140,7 +122,8 @@ def _load_preset(path: Path) -> Preset:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):
         raise ValueError(f"{path}: a preset must be a YAML mapping")
-    config = RunConfig.model_validate({**document, "run_id": _PLACEHOLDER_RUN_ID})
+    # The run id is a placeholder that build() replaces.
+    config = RunConfig.model_validate({**document, "run_id": "run-20000101T000000Z-00000000"})
     defaults = {key: _get_path(config, key) for key, rule in OVERRIDES.items() if not rule.get("optional")}
     return Preset(
         name=path.stem,
@@ -152,9 +135,9 @@ def _load_preset(path: Path) -> Preset:
     )
 
 
-def load_presets(directory: Path = PRESETS_DIR) -> dict[str, Preset]:
-    """Every preset in ``directory``, by name. A preset that does not validate stops the service."""
-    presets = {path.stem: _load_preset(path) for path in sorted(directory.glob("*.yaml"))}
+# An invalid preset stops the service from starting.
+def load_presets() -> dict[str, Preset]:
+    presets = {path.stem: _load_preset(path) for path in sorted(PRESETS_DIR.glob("*.yaml"))}
     if not presets:
-        raise ValueError(f"no presets found in {directory}")
+        raise ValueError(f"no presets found in {PRESETS_DIR}")
     return presets

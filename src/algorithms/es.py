@@ -1,5 +1,3 @@
-"""Evolution Strategy: self-adaptive ``(mu, lambda)`` and ``(mu + lambda)``."""
-
 from __future__ import annotations
 
 from typing import Any, Sequence
@@ -12,15 +10,11 @@ from benchmarks.base import Domain
 from .base import Algorithm, ESIndividual, Individual, IslandContext
 from .diversity import mean_pairwise_euclidean
 
-__all__ = ["EvolutionStrategy"]
-
 DEFAULT_OFFSPRING_PER_PARENT = 7
 SIGMA_FLOOR = 1e-12
 
 
 class EvolutionStrategy(Algorithm):
-    """Multimembered ES with self-adaptive step sizes."""
-
     name = "es"
     supported_domains = frozenset({Domain.CONTINUOUS})
     genome_encoding = GenomeEncoding.REAL_VECTOR_SIGMA
@@ -80,7 +74,6 @@ class EvolutionStrategy(Algorithm):
         }
 
     def genome_for_log(self, individual: Individual) -> Any:
-        """Log the object variables together with their step sizes."""
         sigma = getattr(individual, "sigma", None)
         if sigma is None:
             sigma = np.zeros_like(individual.genome)
@@ -91,7 +84,6 @@ class EvolutionStrategy(Algorithm):
         return scale if self.sigma_mode == "n_sigma" else float(np.mean(scale))
 
     def initialize(self, population_size: int) -> list[Individual]:
-        """Uniform random object variables; step sizes at ``initial_sigma_ratio`` of the range."""
         return self.ctx.evaluate_all(
             ESIndividual(
                 genome=self.problem.random_solution(self.rng),
@@ -102,7 +94,6 @@ class EvolutionStrategy(Algorithm):
         )
 
     def _recombine(self, parents: Sequence[ESIndividual]) -> tuple[np.ndarray, np.ndarray | float]:
-        """Combine ``rho`` parents into one offspring's object variables and sigmas."""
         genomes = np.array([parent.genome for parent in parents], dtype=float)
 
         if self.recombination == "none" or len(parents) == 1:
@@ -135,7 +126,6 @@ class EvolutionStrategy(Algorithm):
         return child_genome, child_sigma
 
     def _mutate(self, genome: np.ndarray, sigma: np.ndarray | float) -> tuple[np.ndarray, np.ndarray | float]:
-        """Self-adaptive mutation: step sizes first, then object variables."""
         if self.sigma_mode == "single":
             new_sigma_scalar = max(SIGMA_FLOOR, float(sigma) * float(np.exp(self.tau_single * self.rng.standard_normal())))
             mutated = genome + new_sigma_scalar * self.rng.standard_normal(self.dimension)
@@ -149,7 +139,6 @@ class EvolutionStrategy(Algorithm):
         return np.clip(mutated, self.lower, self.upper), new_sigma
 
     def step(self, population: list[Individual]) -> list[Individual]:
-        """Produce lambda offspring, then truncation-select mu survivors."""
         mu = len(population)
         offspring_count = self.offspring_per_parent * mu
         parents: list[ESIndividual] = [ind for ind in population]
@@ -176,11 +165,9 @@ class EvolutionStrategy(Algorithm):
         return [pool[index] for index in order[:mu]]
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
-        """Mean pairwise Euclidean distance across the object variables."""
         return mean_pairwise_euclidean([ind.genome for ind in population], self.rng, normaliser=self._diagonal)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
-        """Transfer object variables *and* step sizes."""
         sigma = getattr(individual, "sigma", None)
         if sigma is None:
             serialised_sigma: Any = None
@@ -196,7 +183,6 @@ class EvolutionStrategy(Algorithm):
         }
 
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
-        """Rebuild an individual, and its step sizes, from a payload."""
         sigma = payload.get("sigma")
         if sigma is None:
             restored: np.ndarray | float = self._initial_sigma()

@@ -1,19 +1,17 @@
-"""How a run ends when it does not simply finish."""
-
 from __future__ import annotations
 
 import time
 
 
-from archipelago_logging import new_run_id
 from orchestrator.config import RunConfig
 from orchestrator.master import Master
-from orchestrator.redis_stream import read_stream, stream_key
+from orchestrator.redis_stream import stream_key
 
-from .support import Broker, create_stream, settings_for
+from ..log_reader import new_run_id, read_stream
+from .support import create_stream, settings_for
 
 
-def _config(broker: Broker, **overrides) -> RunConfig:
+def _config(**overrides) -> RunConfig:
     base = {
         "run_id": new_run_id(),
         "algorithm": "de",
@@ -29,9 +27,8 @@ def _config(broker: Broker, **overrides) -> RunConfig:
     return RunConfig(**base)
 
 
-def test_a_wall_clock_limit_stops_the_run_cleanly(tmp_path, repository_root, island_image, run_broker):
-    """The time limit is the one condition that ends a healthy run early."""
-    config = _config(run_broker, termination={"stagnation_generations": 0, "max_generations": 100000})
+def test_a_wall_clock_limit_stops_the_run_cleanly(island_image, run_broker):
+    config = _config(termination={"stagnation_generations": 0, "max_generations": 100000})
     settings = settings_for(run_broker, run_time_limit_seconds=8.0)
     started = time.monotonic()
     create_stream(settings.redis_url, config.run_id)
@@ -50,11 +47,10 @@ def test_a_wall_clock_limit_stops_the_run_cleanly(tmp_path, repository_root, isl
     assert {r["termination_reason"] for r in island_ends} <= {"aborted", "time_limit"}
 
 
-def test_an_island_that_raises_reports_the_error_rather_than_vanishing(tmp_path, repository_root, monkeypatch, run_broker):
-    """An island failure must appear in the log, not only on a lost stderr."""
+def test_an_island_that_raises_reports_the_error_rather_than_vanishing(monkeypatch, run_broker):
     from orchestrator import island
 
-    config = _config(run_broker)
+    config = _config()
     run_id = "run-20261027T120000Z-e1404e40"
     create_stream(run_broker.url, run_id)
     runner = island.IslandRunner(config, settings_for(run_broker), 0, run_id)
@@ -73,8 +69,6 @@ def test_an_island_that_raises_reports_the_error_rather_than_vanishing(tmp_path,
 
 
 def _launch_island_0_with(monkeypatch, *, config=None, settings=None):
-    """Launch island 0 with its config JSON passed through ``config`` and its settings updated
-    with ``settings``; the other islands as normal."""
     from orchestrator.docker_backend import DockerBackend
 
     original = DockerBackend.launch
@@ -94,10 +88,9 @@ def _launch_island_0_with(monkeypatch, *, config=None, settings=None):
     monkeypatch.setattr(DockerBackend, "launch", launch)
 
 
-def test_an_island_that_dies_before_reporting_is_explained_by_its_container_log(repository_root, island_image, run_broker, monkeypatch):
-    """No goodbye means no result; the container's last output says what happened."""
+def test_an_island_that_dies_before_reporting_is_explained_by_its_container_log(island_image, run_broker, monkeypatch):
     _launch_island_0_with(monkeypatch, config=lambda _json: "this is not a config")
-    config = _config(run_broker, evaluation_budget=2000, target_generations=10)
+    config = _config(evaluation_budget=2000, target_generations=10)
     create_stream(run_broker.url, config.run_id)
     summary = Master(config, settings_for(run_broker)).run()
 
@@ -113,7 +106,7 @@ def test_an_island_that_dies_before_reporting_is_explained_by_its_container_log(
     assert records[-1]["type"] == "run_end"
 
 
-def test_an_island_that_cannot_reach_redis_says_so_over_the_control_channel(repository_root, island_image, run_broker, monkeypatch):
+def test_an_island_that_cannot_reach_redis_says_so_over_the_control_channel(island_image, run_broker, monkeypatch):
     import socket
 
     with socket.create_server(("127.0.0.1", 0)) as probe:
@@ -126,7 +119,7 @@ def test_an_island_that_cannot_reach_redis_says_so_over_the_control_channel(repo
             "broker_connect_timeout_seconds": 2.0,
         },
     )
-    config = _config(run_broker, evaluation_budget=2000, target_generations=10)
+    config = _config(evaluation_budget=2000, target_generations=10)
     create_stream(run_broker.url, config.run_id)
     summary = Master(config, settings_for(run_broker)).run()
 
@@ -138,7 +131,6 @@ def test_an_island_that_cannot_reach_redis_says_so_over_the_control_channel(repo
 
 
 def _run_in_background(config, settings):
-    """Start a run on a thread; returns the thread and a dict that will hold its outcome."""
     import threading
 
     create_stream(settings.redis_url, config.run_id)
@@ -163,12 +155,13 @@ def _wait_for_evaluations(broker, run_id: str, at_least: int, timeout: float = 1
         time.sleep(0.2)
 
 
-def test_an_island_killed_mid_run_ends_the_run_cleanly_with_the_reason(repository_root, island_image, run_broker):
+def test_an_island_killed_mid_run_ends_the_run_cleanly_with_the_reason(island_image, run_broker):
     import docker
+
     from orchestrator.docker_backend import DockerBackend
 
     run_id = "run-20261027T120000Z-0dead001"
-    config = _config(run_broker, run_id=run_id, evaluation_budget=200_000, target_generations=400)
+    config = _config(run_id=run_id, evaluation_budget=200_000, target_generations=400)
     thread, outcome = _run_in_background(config, settings_for(run_broker))
     _wait_for_evaluations(run_broker, run_id, 2000)
     docker.from_env().containers.get(DockerBackend.container_name(run_id, 0)).kill()
@@ -185,8 +178,7 @@ def test_an_island_killed_mid_run_ends_the_run_cleanly_with_the_reason(repositor
     assert not any(r["type"] == "island_end" and r["island_id"] == 0 for r in records)
 
 
-def test_an_island_that_never_says_goodbye_is_killed_after_the_grace_period(repository_root, island_image, run_broker, monkeypatch):
-    """A hung island must not hold the run: the barrier waits shutdown_grace_seconds, no more."""
+def test_an_island_that_never_says_goodbye_is_killed_after_the_grace_period(island_image, run_broker, monkeypatch):
     import json
 
     def slow_generations(config_json):
@@ -196,7 +188,7 @@ def test_an_island_that_never_says_goodbye_is_killed_after_the_grace_period(repo
         return json.dumps(config)
 
     _launch_island_0_with(monkeypatch, config=slow_generations)
-    config = _config(run_broker, termination={"stagnation_generations": 0, "max_generations": 100000})
+    config = _config(termination={"stagnation_generations": 0, "max_generations": 100000})
     settings = settings_for(run_broker, run_time_limit_seconds=6.0, bye_timeout_seconds=3.0)
     started = time.monotonic()
     create_stream(settings.redis_url, config.run_id)

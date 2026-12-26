@@ -1,5 +1,3 @@
-"""Classic continuous black-box benchmark functions, plus CEC-style transforms."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -8,26 +6,12 @@ import numpy as np
 
 from .base import ContinuousProblem, ProblemEvaluation, resolve_instance_path
 
-__all__ = [
-    "Sphere",
-    "Rastrigin",
-    "Ackley",
-    "Rosenbrock",
-    "Griewank",
-    "Schwefel",
-    "ShiftedRotated",
-    "CONTINUOUS_FUNCTIONS",
-]
-
 
 class _AnalyticFunction(ContinuousProblem):
-    """Shared plumbing: count evaluations, return a plain unconstrained result."""
-
     maximising = False
     known_optimum = 0.0
 
     def evaluate(self, genome: np.ndarray) -> ProblemEvaluation:
-        """Score one point against the analytic function."""
         value = float(self._function(np.asarray(genome, dtype=float)))
         return ProblemEvaluation(fitness=value)
 
@@ -45,8 +29,6 @@ class _AnalyticFunction(ContinuousProblem):
 
 
 class Sphere(_AnalyticFunction):
-    r"""De Jong's F1: :math:`f(x) = \sum_{i=1}^{n} x_i^2`."""
-
     name = "sphere"
 
     def __init__(self, dimension: int = 30, lower: float = -5.12, upper: float = 5.12, **params: Any) -> None:
@@ -57,8 +39,6 @@ class Sphere(_AnalyticFunction):
 
 
 class Rastrigin(_AnalyticFunction):
-    r"""Rastrigin: :math:`f(x) = 10n + \sum_{i=1}^{n} \left(x_i^2 - 10\cos(2\pi x_i)\right)`."""
-
     name = "rastrigin"
 
     def __init__(self, dimension: int = 30, lower: float = -5.12, upper: float = 5.12, **params: Any) -> None:
@@ -69,8 +49,6 @@ class Rastrigin(_AnalyticFunction):
 
 
 class Ackley(_AnalyticFunction):
-    """Ackley's function."""
-
     name = "ackley"
 
     def __init__(
@@ -97,8 +75,6 @@ class Ackley(_AnalyticFunction):
 
 
 class Rosenbrock(_AnalyticFunction):
-    """Rosenbrock's valley (De Jong's F2 generalised to n dimensions)."""
-
     name = "rosenbrock"
     known_optimum = 0.0
 
@@ -113,8 +89,6 @@ class Rosenbrock(_AnalyticFunction):
 
 
 class Griewank(_AnalyticFunction):
-    """Griewank's function."""
-
     name = "griewank"
 
     def __init__(self, dimension: int = 30, lower: float = -600.0, upper: float = 600.0, **params: Any) -> None:
@@ -126,8 +100,6 @@ class Griewank(_AnalyticFunction):
 
 
 class Schwefel(_AnalyticFunction):
-    """Schwefel's function 2.26."""
-
     name = "schwefel"
 
     def __init__(self, dimension: int = 30, lower: float = -500.0, upper: float = 500.0, **params: Any) -> None:
@@ -147,11 +119,8 @@ CONTINUOUS_FUNCTIONS: dict[str, type[_AnalyticFunction]] = {
 }
 
 
-CEC_DOMAIN = (-100.0, 100.0)
-
-
+# A matrix that isn't orthogonal would shear the space and silently change the problem.
 def _load_rotation_matrix(path: str, dimension: int) -> np.ndarray:
-    """Load a ``dimension x dimension`` rotation matrix and verify it *is* one."""
     path = resolve_instance_path(path, what="CEC rotation file")
     values = np.loadtxt(path).astype(float)
     expected = dimension * dimension
@@ -172,8 +141,6 @@ def _load_rotation_matrix(path: str, dimension: int) -> np.ndarray:
 
 
 class ShiftedRotated(ContinuousProblem):
-    """CEC-style shifted and rotated wrapper: :math:`g(x) = f(M(x - o))`."""
-
     maximising = False
     known_optimum = 0.0
 
@@ -195,7 +162,7 @@ class ShiftedRotated(ContinuousProblem):
         if lower is not None and upper is not None:
             domain_lower, domain_upper = float(lower), float(upper)
         elif shift_file or rotation_file:
-            domain_lower, domain_upper = CEC_DOMAIN
+            domain_lower, domain_upper = -100.0, 100.0  # the domain the CEC suite is defined on
         else:
             domain_lower, domain_upper = base.lower, base.upper
 
@@ -238,7 +205,6 @@ class ShiftedRotated(ContinuousProblem):
         self.rotation = _load_rotation_matrix(rotation_file, dimension) if rotation_file else np.eye(dimension)
 
     def evaluate(self, genome: np.ndarray) -> ProblemEvaluation:
-        """Score one point through the shift and rotation."""
         x = np.asarray(genome, dtype=float)
         value = float(self._base._function(self.rotation @ (x - self.shift)))
         return ProblemEvaluation(fitness=value)
@@ -253,7 +219,6 @@ class ShiftedRotated(ContinuousProblem):
         return definition
 
     def describe(self) -> dict[str, Any]:
-        """Instance facts recorded in island_start.benchmark_params."""
         return {
             **super().describe(),
             "base_function": self._base.name,

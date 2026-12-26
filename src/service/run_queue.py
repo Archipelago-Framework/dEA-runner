@@ -1,12 +1,3 @@
-"""The Run Queue: runs wait in arrival order, a few execute at once, each run's master in its own
-container.
-
-The service is only the queue and the bookkeeping. A run's master container does the run, and
-the run's stream says how it ended: when the container exits, its ``run_end`` gives the state,
-and the error diagnostic just before it gives the error text. Running masters are independent of
-the service, so a restarted service finds them again by their labels.
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,31 +19,24 @@ from orchestrator.settings import ServiceSettings
 
 from .master_container import create_master, master_failure, remove_containers, started_at
 
-_TAIL_ENTRIES = 8
-"""How many of a stream's last entries are searched for the Runner's own last record."""
-
 _POLL_SECONDS = 0.5
 _RESIGNAL_SECONDS = 2.0
+# The master enforces its own time limit, so this only catches one that has stopped working.
 _BACKSTOP_MARGIN_SECONDS = 60.0
-"""How long past its time limit and goodbye timeout a master may run before the service kills it:
-the master enforces the limit itself, so this only catches a master that has stopped working."""
-
 
 QUEUED, RUNNING, FINISHED, FAILED, CANCELLED = "queued", "running", "finished", "failed", "cancelled"
 
 
 class Conflict(Exception):
-    """The run id is taken (409)."""
+    pass
 
 
 class BrokerUnavailable(Exception):
-    """Redis cannot be reached, so the request cannot be answered safely (503)."""
+    pass
 
 
 @dataclass
 class Run:
-    """What the service knows about one run."""
-
     run_id: str
     request: str
     num_islands: int
@@ -65,16 +49,11 @@ class Run:
     last_signal: float = 0.0
 
     def view(self) -> dict[str, Any]:
-        """The run object every endpoint answers with."""
         return {"run_id": self.run_id, "state": self.state, "error": self.error}
 
 
+# The backend may write its own abort entry into the stream, which is skipped.
 def _runner_record(entry: tuple[bytes, dict[bytes, bytes]]) -> dict[str, Any] | None:
-    """The record a stream entry carries if the Runner wrote it, else None.
-
-    The backend's abort (``kind: abort``, ``data: {"error": …}``) is not, and neither is anything
-    else without a record's ``type`` and ``seq``.
-    """
     if entry[1].get(b"kind") == b"abort":
         return None
     data = entry[1].get(b"data")
@@ -93,16 +72,9 @@ def _stream_length(client: redis.Redis, run_id: str) -> int:
 
 
 def _stream_outcome(client: redis.Redis, run_id: str) -> tuple[str, str | None] | None:
-    """How the run ended, from its stream's ``run_end``; None if the stream has none.
-
-    ``completed`` is finished and ``aborted`` cancelled; anything else — ``error``, and
-    ``time_limit``, which the backend also treats as a failure — is failed, with
-    ``run_end.error`` as the reason. Entries the Runner did not write (the backend's
-    ``abort``, in whatever shape) are looked past: the backend may write one while a master is
-    still running, during a Runner restart say, and the master's ``run_end`` lands after it.
-    """
     try:
-        entries = client.xrevrange(stream_key(run_id), count=_TAIL_ENTRIES)
+        # run_end is last, or just behind entries the backend added.
+        entries = client.xrevrange(stream_key(run_id), count=8)
     except redis.RedisError as exc:
         raise BrokerUnavailable(f"cannot reach Redis: {exc}") from exc
     last = next((record for record in map(_runner_record, entries) if record is not None), None)
@@ -116,13 +88,9 @@ def _stream_outcome(client: redis.Redis, run_id: str) -> tuple[str, str | None] 
     return FAILED, last.get("error") or f"the run ended with termination_reason {reason!r}"
 
 
+# Stopping leaves running masters alone, and the next service to start adopts them.
+# Queued runs live only here, so a restart loses them.
 class RunQueue:
-    """Queues, starts and watches runs. Start with :meth:`start`, stop with :meth:`stop`.
-
-    Stopping leaves running masters alone: they finish on their own, and the next service to
-    start finds them. Queued runs live only here, and are lost.
-    """
-
     def __init__(self, settings: ServiceSettings) -> None:
         self.settings = settings
         self.redis = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=5)
@@ -140,7 +108,6 @@ class RunQueue:
         return self._docker
 
     def start(self) -> None:
-        """Find the masters a previous service left running, then start watching."""
         with self._lock:
             self._adopt()
         self._stop.clear()
@@ -153,7 +120,6 @@ class RunQueue:
             self._thread.join(timeout=10)
 
     def submit(self, run_id: str, request: str, config: RunConfig) -> dict[str, Any]:
-        """Queue a run, and start it at once if there is room. An exact repeat starts nothing."""
         with self._lock:
             known = self._runs.get(run_id)
             if known is not None:
@@ -172,7 +138,6 @@ class RunQueue:
             return self._runs[run_id].view()
 
     def get(self, run_id: str) -> dict[str, Any] | None:
-        """The run object, from memory or, for a run this service never saw, from its stream."""
         with self._lock:
             known = self._runs.get(run_id)
             if known is not None:
@@ -184,7 +149,6 @@ class RunQueue:
         return {"run_id": run_id, "state": state, "error": error}
 
     def cancel(self, run_id: str) -> tuple[int, dict[str, Any]] | None:
-        """Cancel a run: 202 while a running run winds down, 200 once it is terminal, None if unknown."""
         with self._lock:
             run = self._runs.get(run_id)
             if run is not None:
@@ -201,7 +165,6 @@ class RunQueue:
         return None if view is None else (200, view)
 
     def redis_reachable(self) -> str | None:
-        """None when Redis answers, else why not."""
         try:
             self.redis.ping()
         except redis.RedisError as exc:
@@ -216,8 +179,7 @@ class RunQueue:
                     self._launch_waiting()
                     self._resignal()
             except Exception:
-                # Keep watching: one failed poll (Docker or Redis briefly unreachable) must not
-                # leave every run unwatched for good.
+                # One failed poll must not leave every run unwatched for good.
                 traceback.print_exc(file=sys.stderr)
 
     def _capacity_for(self, run: Run) -> bool:
@@ -243,7 +205,6 @@ class RunQueue:
             run.started_at = time.time()
 
     def _adopt(self) -> None:
-        """Register every master container a previous service left behind."""
         containers = self.docker.containers.list(all=True, filters={"label": ["app=archipelago", "component=master"]})
         for container in containers:
             labels = container.labels
@@ -258,7 +219,6 @@ class RunQueue:
             )
 
     def _reap(self) -> None:
-        """Settle every run whose master has exited; kill one that outlived the time limit."""
         backstop = self.settings.run_time_limit_seconds + self.settings.bye_timeout_seconds + _BACKSTOP_MARGIN_SECONDS
         for run in list(self._runs.values()):
             if run.state != RUNNING:
@@ -285,8 +245,8 @@ class RunQueue:
             run.state, run.error = outcome or (FAILED, master_failure(run.container))
             remove_containers(self.docker, run.run_id)
 
+    # A SIGTERM sent before the master installs its handler is lost, so it is repeated.
     def _resignal(self) -> None:
-        """Repeat SIGTERM to cancelled masters: one sent before a master installs its handler is lost."""
         for run in self._runs.values():
             if run.state == RUNNING and run.cancel_requested:
                 if time.time() - run.last_signal >= _RESIGNAL_SECONDS:

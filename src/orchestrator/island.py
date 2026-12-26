@@ -1,5 +1,3 @@
-"""The island loop: one subpopulation, one algorithm, one log stream."""
-
 from __future__ import annotations
 
 import argparse
@@ -19,7 +17,6 @@ from algorithms.registry import create_algorithm
 from archipelago_logging import (
     EventLogger,
     GenomePolicy,
-    IndividualIdMinter,
     TerminationReason,
 )
 from benchmarks.registry import create_problem
@@ -27,17 +24,15 @@ from benchmarks.registry import create_problem
 from .config import ISLAND_CONFIG_ENV, RunConfig
 from .control.client import ControlClient
 from .migration.exchange import dispatch_migrants, integrate_delivery
+from .migration.topology import build_topology
 from .redis_stream import BrokerError, RedisStreamWriter, ping_broker, stream_key
 from .results import IslandResult, algorithm_summary
 from .seeding import seed_for_island
 from .settings import ServiceSettings
-from .migration.topology import build_topology
 
+# Containers can take several seconds to start.
+# An island that never connects in this time runs standalone, without migration.
 CONTROL_CONNECT_TIMEOUT_SECONDS = 60.0
-"""How long an island retries the master's control socket at startup before running standalone
-(no migration). Containers can take several seconds to start, so this needs headroom."""
-
-__all__ = ["IslandRunner", "IslandResult", "main", "resolve_node_id", "run_island"]
 
 
 def _in_container() -> bool:
@@ -45,7 +40,6 @@ def _in_container() -> bool:
 
 
 def resolve_node_id() -> str:
-    """Identify the physical node this island runs on."""
     name = os.environ.get("ISLAND_CONTAINER_NAME")
     if name:
         return name
@@ -56,8 +50,6 @@ def resolve_node_id() -> str:
 
 
 class IslandRunner:
-    """Runs one island to completion."""
-
     def __init__(
         self,
         config: RunConfig,
@@ -66,16 +58,13 @@ class IslandRunner:
         run_id: str,
         *,
         control_address: tuple[str, int] | None = None,
-        container_id: str | None = None,
     ) -> None:
         self.config = config
         self.settings = settings
         self.island_id = island_id
         self.run_id = run_id
         self.node_id = resolve_node_id()
-        if container_id is None and _in_container():
-            container_id = self.node_id
-        self.container_id = container_id
+        self.container_id = self.node_id if _in_container() else None
 
         self.writer = RedisStreamWriter(
             settings.redis_url,
@@ -121,7 +110,6 @@ class IslandRunner:
             logger=self.logger,
             genome_policy=self.genome_policy,
             genome_encoding=None,
-            id_minter=IndividualIdMinter(island_id),
             max_evaluations=self.budget,
         )
 
@@ -147,15 +135,11 @@ class IslandRunner:
         self._population: list[Individual] = []
         self._stop_reason: str | None = None
 
+    # Safe in a signal handler because it only sets a flag.
     def request_stop(self, reason: str) -> None:
-        """Ask the island to wind down at the end of its current generation.
-
-        Safe to call from a signal handler: it only sets a flag, and the loop does the logging.
-        """
         self._stop_reason = reason
 
     def _connect_control(self) -> int | None:
-        """Reach the master, measure the clock offset and report ready; the round trip, if any."""
         if self.control is not None and self.control.connect():
             offset = self.control.measure_offset()
             self.clock_offset_ns = offset.offset_ns
@@ -183,12 +167,8 @@ class IslandRunner:
             evaluation_budget=self.budget,
         )
 
+    # BYE tells the master that every record this island will ever write is in Redis.
     def _report(self, result: IslandResult) -> IslandResult:
-        """Wait until Redis holds every record, then say goodbye to the master with the result.
-
-        ``BYE`` therefore means: every record this island will ever write is in Redis. If the
-        flush fails, the result says so instead.
-        """
         try:
             self.logger.flush()
         except BrokerError as exc:
@@ -218,17 +198,14 @@ class IslandRunner:
         return (generation + self.phase_offset) % self.config.migration.interval == 0
 
     def _should_send(self, generation: int) -> bool:
-        """Send on the configured interval, offset by this island's phase jitter."""
         return self._migration_active(generation) and bool(self.neighbours_out) and self._migration_due(generation)
 
     def _should_poll(self, generation: int) -> bool:
-        """Collect arrivals every generation by default; see MigrationConfig."""
         if not self._migration_active(generation) or not self.neighbours_in:
             return False
         return self.config.migration.poll_every_generation or self._migration_due(generation)
 
     def _send_migrants(self, population: list[Individual], generation: int) -> int:
-        """Choose emigrants, dispatch them, and emit one ``migration_send``."""
         assert self.control is not None
         policy = self.config.migration
 
@@ -262,10 +239,9 @@ class IslandRunner:
         return len(batch.destinations)
 
     def _collect_migrants(self, population: list[Individual], generation: int) -> int:
-        """Collect waiting transfers, integrate them, and emit ``migration_arrive``."""
         assert self.control is not None
         policy = self.config.migration
-        deliveries = self.control.poll(generation)
+        deliveries = self.control.poll()
         received = 0
 
         for delivery in deliveries:
@@ -320,7 +296,6 @@ class IslandRunner:
         )
 
     def _update_stagnation(self) -> None:
-        """Advance or reset the no-improvement counter for this generation."""
         tolerance = self.config.termination.stagnation_tolerance
         current = self.ctx.best_fitness
         baseline = self._last_improvement_fitness
@@ -337,7 +312,6 @@ class IslandRunner:
             self._generations_since_improvement += 1
 
     def _can_afford_another_generation(self) -> bool:
-        """Whether the island's remaining budget covers a whole further generation."""
         reserve = self._evaluations_per_generation
         if self.config.migration.enabled and self.neighbours_in:
             reserve += self.config.migration.num_migrants * len(self.neighbours_in)
@@ -356,7 +330,6 @@ class IslandRunner:
         return self.problem.is_better(value, target) or value == target
 
     def run(self) -> IslandResult:
-        """Run this island to completion, report to the master, and return the result."""
         started = time.monotonic()
         try:
             termination, error = self._evolve(started)
@@ -367,11 +340,8 @@ class IslandRunner:
             result = self._result(TerminationReason.ERROR.value, f"{type(exc).__name__}: {exc}", started)
         return self._report(result)
 
+    # BrokerError propagates because nothing can be logged once Redis is gone.
     def _evolve(self, started: float) -> tuple[str, str | None]:
-        """The island loop: the termination reason, and the error text if it failed.
-
-        A ``BrokerError`` propagates: once Redis is gone there is nothing left to log.
-        """
         termination = TerminationReason.MAX_GENERATIONS.value
         population: list[Individual] = []
         deadline = started + self.settings.run_time_limit_seconds
@@ -451,8 +421,6 @@ class IslandRunner:
                         level="warning",
                     )
                     break
-            else:
-                termination = TerminationReason.MAX_GENERATIONS.value
 
         except BrokerError:
             raise
@@ -463,7 +431,6 @@ class IslandRunner:
         return termination, None
 
     def _result(self, termination: str, error: str | None, started: float) -> IslandResult:
-        """What this island reports to the master, from its state now."""
         best = self.ctx.best_individual
         return IslandResult(
             island_id=self.island_id,
@@ -490,7 +457,7 @@ class IslandRunner:
         )
 
 
-def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="orchestrator.island",
         description=f"Run an island for the master, configured by ${ISLAND_CONFIG_ENV}.",
@@ -499,7 +466,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--island-id", type=int, required=True)
     parser.add_argument("--control-host", required=True)
     parser.add_argument("--control-port", type=int, required=True)
-    return parser.parse_args(argv)
+    return parser.parse_args()
 
 
 def run_island(
@@ -510,7 +477,6 @@ def run_island(
     island_id: int,
     control_address: tuple[str, int],
 ) -> IslandResult:
-    """Run one island to completion and return its result."""
     runner = IslandRunner(config, settings, island_id, run_id, control_address=control_address)
 
     def _handle_stop(signum: int, _frame: Any) -> None:
@@ -525,9 +491,8 @@ def run_island(
     return runner.run()
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run one island; exit non-zero if it failed."""
-    args = _parse_args(argv)
+def main() -> int:
+    args = _parse_args()
     try:
         config = RunConfig.model_validate_json(os.environ[ISLAND_CONFIG_ENV])
         result = run_island(
@@ -538,8 +503,7 @@ def main(argv: list[str] | None = None) -> int:
             control_address=(args.control_host, args.control_port),
         )
     except Exception:
-        # The island never got as far as reporting; the master reads this from the
-        # container's log when the container exits without a goodbye.
+        # The master reads this from the container's log.
         traceback.print_exc()
         return 1
     if result.error is not None:

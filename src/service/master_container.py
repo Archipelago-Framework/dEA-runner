@@ -1,5 +1,3 @@
-"""Launch master containers and clean up a run's Docker resources."""
-
 from __future__ import annotations
 
 import socket
@@ -8,20 +6,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from orchestrator.docker_backend import MASTER_CONTAINER_NAME_ENV
 from orchestrator.config import RUN_CONFIG_ENV, RunConfig
+from orchestrator.docker_backend import MASTER_CONTAINER_NAME_ENV
 from orchestrator.settings import ServiceSettings
-
-DOCKER_SOCKET = "/var/run/docker.sock"
 
 
 def master_container_name(run_id: str) -> str:
-    """The run's master container, named like its islands."""
     return f"archipelago-{run_id[-8:]}-master"
 
 
 def started_at(container: Any) -> float:
-    """When a container started, as a Unix time; now if Docker's timestamp cannot be read."""
     stamp = container.attrs.get("State", {}).get("StartedAt", "")
     try:
         return datetime.fromisoformat(stamp[:26].rstrip("Z") + "+00:00").timestamp()
@@ -30,7 +24,6 @@ def started_at(container: Any) -> float:
 
 
 def create_master(docker: Any, settings: ServiceSettings, run_id: str, request: str, config: RunConfig) -> Any:
-    """Start the run's master container, on the service's own networks."""
     name = master_container_name(run_id)
     options: dict[str, Any] = {
         "command": ["python", "-m", "orchestrator.master"],
@@ -48,7 +41,7 @@ def create_master(docker: Any, settings: ServiceSettings, run_id: str, request: 
             "archipelago.request": request,
             "archipelago.num_islands": str(config.num_islands),
         },
-        "volumes": {DOCKER_SOCKET: {"bind": DOCKER_SOCKET, "mode": "rw"}},
+        "volumes": {"/var/run/docker.sock": {"bind": "/var/run/docker.sock", "mode": "rw"}},
     }
     own = _own_container(docker)
     networks = sorted(own.attrs["NetworkSettings"]["Networks"]) if own is not None else []
@@ -69,7 +62,6 @@ def create_master(docker: Any, settings: ServiceSettings, run_id: str, request: 
 
 
 def _own_container(docker: Any) -> Any | None:
-    """The container the service runs in, or None when it runs on the host."""
     if not Path("/.dockerenv").exists():
         return None
     try:
@@ -79,7 +71,6 @@ def _own_container(docker: Any) -> Any | None:
 
 
 def master_failure(container: Any) -> str:
-    """Why a master stopped without ending its stream: its exit code and last line."""
     try:
         code = container.attrs.get("State", {}).get("ExitCode")
         lines = container.logs(tail=20).decode("utf-8", errors="replace").strip().splitlines()
@@ -91,7 +82,6 @@ def master_failure(container: Any) -> str:
 
 
 def remove_containers(docker: Any, run_id: str) -> None:
-    """Remove the run's master and anything of its run still left (normally nothing)."""
     for container in docker.containers.list(all=True, filters={"label": f"archipelago.run_id={run_id}"}):
         try:
             container.remove(force=True)

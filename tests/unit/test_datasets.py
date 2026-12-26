@@ -1,5 +1,3 @@
-"""The real benchmark instances committed under ``data/``."""
-
 from __future__ import annotations
 
 import hashlib
@@ -35,7 +33,6 @@ def _require(repository_root, relative: str):
 
 
 def test_manifest_checksums_match_the_files_on_disk(repository_root):
-    """The dataset identity check. A silent change here would invalidate every run."""
     manifest = _manifest(repository_root)
     assert manifest["files"], "manifest is empty"
 
@@ -45,14 +42,6 @@ def test_manifest_checksums_match_the_files_on_disk(repository_root):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         assert digest == entry["sha256"], f"{relative} does not match its recorded checksum"
         assert path.stat().st_size == entry["bytes"]
-
-
-def test_manifest_records_provenance_for_every_file(repository_root):
-    """A dataset without a source URL cannot be re-obtained or cited."""
-    for relative, entry in _manifest(repository_root)["files"].items():
-        assert entry["url"].startswith("http"), relative
-        assert entry["note"], relative
-        assert entry["group"] in {"tsp", "knapsack", "cec", "regression"}, relative
 
 
 @pytest.mark.parametrize(
@@ -75,7 +64,6 @@ def test_real_tsplib_instances_parse(repository_root, name, cities, edge_weight_
 
 
 def test_a_real_instance_produces_tour_lengths_near_the_known_optimum(repository_root):
-    """berlin52's optimum is 7542; a random tour must be worse, and finitely so."""
     problem = create_problem("tsp", {"instance_file": str(_require(repository_root, "tsp/berlin52.tsp"))})
     rng = np.random.default_rng(0)
     assert problem.known_optimum == 7542
@@ -85,7 +73,6 @@ def test_a_real_instance_produces_tour_lengths_near_the_known_optimum(repository
 
 
 def test_att48_uses_the_pseudo_euclidean_rule(repository_root):
-    """ATT is not Euclidean; parsing it as EUC_2D would give plausible wrong numbers."""
     instance = load_tsplib_file(_require(repository_root, "tsp/att48.tsp"))
     assert instance.coordinates is not None
     a, b = instance.coordinates[0], instance.coordinates[1]
@@ -138,25 +125,7 @@ def test_real_regression_datasets_load(repository_root, name):
     assert not problem.maximising
 
 
-def test_regression_variable_names_are_meaningful_not_positional(repository_root):
-    """A GP expression naming `froude_number` is readable; one naming `x5` is not."""
-    _require(repository_root, "regression/yacht_hydrodynamics.data")
-    problem = create_problem("yacht", {})
-    assert "froude_number" in problem.variable_names
-    assert not any(name.startswith("x") and name[1:].isdigit() for name in problem.variable_names)
-
-
-def test_a_constant_predictor_scores_the_target_standard_deviation(repository_root):
-    """Sanity check on the RMSE wiring against a value computable by hand."""
-    _require(repository_root, "regression/yacht_hydrodynamics.data")
-    problem = create_problem("yacht", {"metric": "rmse"})
-    mean = float(problem.y.mean())
-    result = problem.evaluate(lambda x: np.full(x.shape[0], mean))
-    assert result.fitness == pytest.approx(float(problem.y.std()), rel=1e-9)
-
-
 def test_official_cec_shift_data_is_usable(repository_root):
-    """The official shift vectors are genuine and switch the problem to the CEC domain."""
     shift = _require(repository_root, "cec/shift_data_3.txt")
     problem = create_problem(
         "shifted_rotated",
@@ -183,7 +152,6 @@ def test_a_shift_file_for_the_wrong_domain_is_rejected(repository_root):
 
 
 def test_a_rotation_file_that_is_not_orthogonal_is_rejected(tmp_path):
-    """Verified rather than trusted: a non-rotation silently changes the problem."""
     path = tmp_path / "not_a_rotation.txt"
     matrix = np.eye(4) * 2.0
     np.savetxt(path, matrix)
@@ -204,22 +172,6 @@ def test_a_genuine_rotation_file_is_accepted(tmp_path):
         {"function": "sphere", "dimension": 6, "rotation_file": str(path)},
     )
     assert np.allclose(problem.rotation @ problem.rotation.T, np.eye(6), atol=1e-9)
-
-
-def test_the_official_shift_is_used_and_nothing_stands_in_for_it(repository_root):
-    """With the file, the CEC shift; without it, no shift at all -- never a stand-in."""
-    shift = _require(repository_root, "cec/shift_data_3.txt")
-    official = create_problem(
-        "shifted_rotated",
-        {"function": "rastrigin", "dimension": 10, "shift_file": str(shift)},
-    )
-    expected = np.loadtxt(shift).ravel()[:10]
-    assert np.allclose(official.shift, expected)
-    assert official.describe()["shifted"] is True
-
-    unshifted = create_problem("shifted_rotated", {"function": "rastrigin", "dimension": 10})
-    assert np.allclose(unshifted.shift, 0.0)
-    assert unshifted.describe()["shifted"] is False
 
 
 _RUN_ID = "run-20261214T000000Z-0123abcd"

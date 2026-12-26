@@ -1,5 +1,3 @@
-"""Host and benchmark details recorded at the start of a run."""
-
 from __future__ import annotations
 
 import hashlib
@@ -8,13 +6,14 @@ import platform
 from pathlib import Path
 from typing import Any
 
+from algorithms.gp import DEFAULT_FUNCTION_SET, DEFAULT_MAX_DEPTH, function_names
 from benchmarks.base import REPOSITORY_ROOT
+from benchmarks.registry import create_problem
 
 from .config import RunConfig
 
 
 def host_facts() -> dict[str, Any]:
-    """Machine facts recorded once in ``run_start.host``."""
     return {
         "platform": platform.platform(),
         "machine": platform.machine(),
@@ -26,10 +25,6 @@ def host_facts() -> dict[str, Any]:
 
 
 def dataset_provenance(config: RunConfig) -> dict[str, Any]:
-    """Identify the benchmark instance this run actually used."""
-    from algorithms.gp import DEFAULT_FUNCTION_SET, DEFAULT_MAX_DEPTH, function_names
-    from benchmarks.registry import create_problem
-
     provenance: dict[str, Any] = {"benchmark": config.benchmark}
     try:
         problem = create_problem(config.benchmark, config.benchmark_params)

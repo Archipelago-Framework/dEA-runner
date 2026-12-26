@@ -1,5 +1,3 @@
-"""Timeouts when the Redis address is unreachable."""
-
 import socket
 import time
 

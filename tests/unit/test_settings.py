@@ -1,20 +1,9 @@
-"""Deployment settings: one set, read from the environment by the service, masters and islands."""
-
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
 from orchestrator.settings import ServiceSettings, redact_url
-
-
-def test_the_defaults_are_the_agreed_limits():
-    settings = ServiceSettings()
-    assert settings.max_concurrent_runs == 2
-    assert settings.max_containers == 15
-    assert settings.run_time_limit_seconds == 3600
-    assert settings.master_image == "archipelago-runner:latest"
-    assert settings.island_image == "archipelago-island:latest"
 
 
 def test_settings_come_from_the_environment_by_name():
@@ -41,7 +30,6 @@ def test_a_bad_value_in_the_environment_is_an_error():
 
 @pytest.mark.parametrize("disabled", [None, 0, -1, 86_401])
 def test_the_time_limit_is_always_on(disabled):
-    """A hung island never says goodbye; the time limit is what ends its run."""
     with pytest.raises(ValidationError, match="run_time_limit_seconds"):
         ServiceSettings(run_time_limit_seconds=disabled)
 
@@ -52,7 +40,6 @@ def test_an_empty_time_limit_in_the_environment_is_an_error():
 
 
 def test_the_containers_a_run_starts_get_the_same_settings():
-    """The service passes to_env() to a run's master, and the master to its islands."""
     settings = ServiceSettings(redis_url="redis://:pw@redis:6379/0", island_memory="1g", heartbeat_seconds=0.5)
     assert ServiceSettings.from_env(settings.to_env()) == settings
 

@@ -1,5 +1,3 @@
-"""Migrant selection and replacement policies."""
-
 from __future__ import annotations
 
 from typing import Any, Callable, Sequence
@@ -16,17 +14,14 @@ def _order_by_fitness(population: Sequence[Individual], problem: Problem) -> np.
 
 
 def _select_best(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
-    """The ``count`` fittest individuals. The standard, and the most elitist."""
     return [int(index) for index in _order_by_fitness(population, problem)[:count]]
 
 
 def _select_worst(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
-    """The ``count`` least fit. Rarely a good policy; included as an explicit control."""
     return [int(index) for index in _order_by_fitness(population, problem)[-count:]]
 
 
 def _select_random(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
-    """Uniform without replacement. Maximum diversity preservation."""
     size = min(count, len(population))
     return [int(index) for index in rng.choice(len(population), size=size, replace=False)]
 
@@ -39,7 +34,6 @@ def _select_tournament(
     tournament_size: int = 3,
     **_: Any,
 ) -> list[int]:
-    """Tournament selection without replacement across draws."""
     chosen: list[int] = []
     available = list(range(len(population)))
     for _ in range(min(count, len(available))):
@@ -54,7 +48,6 @@ def _select_tournament(
 
 
 def _select_roulette(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
-    """Fitness-proportionate selection over rank-transformed fitness."""
     order = _order_by_fitness(population, problem)
     weights = np.empty(len(population), dtype=float)
     weights[order] = np.arange(len(population), 0, -1, dtype=float)
@@ -63,6 +56,7 @@ def _select_roulette(population: Sequence[Individual], count: int, rng: np.rando
     return [int(index) for index in rng.choice(len(population), size=size, replace=False, p=weights)]
 
 
+# Greedy max-min: picks fit individuals that are also far apart from each other.
 def _select_diverse(
     population: Sequence[Individual],
     count: int,
@@ -71,7 +65,6 @@ def _select_diverse(
     candidate_pool: int = 5,
     **_: Any,
 ) -> list[int]:
-    """Greedy max-min: fit individuals that are also far apart from each other."""
     order = _order_by_fitness(population, problem)
     pool = [int(index) for index in order[: max(count, min(len(population), count * candidate_pool))]]
     if not pool:
@@ -110,7 +103,6 @@ def select_migrants(
     problem: Problem,
     **params: Any,
 ) -> list[int]:
-    """Return the indices of the individuals to emigrate."""
     key = policy.lower()
     if key not in SELECTION_POLICIES:
         raise ValueError(f"unknown migrant selection policy {policy!r}; available: {sorted(SELECTION_POLICIES)}")
@@ -126,7 +118,6 @@ def _replace_worst(
     problem: Problem,
     **_: Any,
 ) -> list[int]:
-    """Evict the least fit. The standard pairing with ``best`` selection."""
     return [int(index) for index in _order_by_fitness(population, problem)[-len(incoming) :]]
 
 
@@ -137,11 +128,11 @@ def _replace_random(
     problem: Problem,
     **_: Any,
 ) -> list[int]:
-    """Evict uniformly at random. Weakest selection pressure from migration."""
     size = min(len(incoming), len(population))
     return [int(index) for index in rng.choice(len(population), size=size, replace=False)]
 
 
+# Crowding: each immigrant displaces the individual most like itself.
 def _replace_similar(
     population: Sequence[Individual],
     incoming: Sequence[Individual],
@@ -150,7 +141,6 @@ def _replace_similar(
     candidate_pool: int = 10,
     **_: Any,
 ) -> list[int]:
-    """Crowding: each immigrant displaces the individual most like itself."""
     try:
         incoming_genomes = np.array([np.asarray(ind.genome, dtype=float) for ind in incoming])
         if incoming_genomes.ndim != 2:
@@ -185,7 +175,6 @@ def _replace_none(
     problem: Problem,
     **_: Any,
 ) -> list[int]:
-    """Displace nobody: immigrants are appended and the population grows."""
     return []
 
 
@@ -205,7 +194,6 @@ def choose_replacements(
     problem: Problem,
     **params: Any,
 ) -> list[int]:
-    """Return the indices of the individuals the immigrants displace."""
     key = policy.lower()
     if key not in REPLACEMENT_POLICIES:
         raise ValueError(f"unknown migrant replacement policy {policy!r}; available: {sorted(REPLACEMENT_POLICIES)}")

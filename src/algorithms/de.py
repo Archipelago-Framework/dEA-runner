@@ -1,5 +1,3 @@
-"""Differential Evolution."""
-
 from __future__ import annotations
 
 from typing import Any, Sequence
@@ -11,8 +9,6 @@ from benchmarks.base import Domain
 
 from .base import Algorithm, Individual, IslandContext
 from .diversity import mean_pairwise_euclidean
-
-__all__ = ["DifferentialEvolution", "MUTATION_STRATEGIES", "BOUND_HANDLERS"]
 
 MUTATION_STRATEGIES = (
     "rand/1",
@@ -38,7 +34,6 @@ def _apply_bounds(
     method: str,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """Return ``trial`` projected back into the box."""
     if method == "clip":
         return np.clip(trial, lower, upper)
     if method == "reflect":
@@ -63,8 +58,6 @@ def _apply_bounds(
 
 
 class DifferentialEvolution(Algorithm):
-    """``DE/x/y/z`` over real vectors."""
-
     name = "de"
     supported_domains = frozenset({Domain.CONTINUOUS})
     genome_encoding = GenomeEncoding.REAL_VECTOR
@@ -110,7 +103,6 @@ class DifferentialEvolution(Algorithm):
         }
 
     def initialize(self, population_size: int) -> list[Individual]:
-        """Uniform random initialisation."""
         minimum = minimum_population_size(self.strategy)
         if population_size < minimum:
             raise ValueError(f"DE strategy {self.strategy!r} needs at least {minimum} individuals per island, got population_size={population_size}")
@@ -119,13 +111,11 @@ class DifferentialEvolution(Algorithm):
         )
 
     def _distinct_indices(self, population_size: int, exclude: int, count: int) -> np.ndarray:
-        """Draw ``count`` indices distinct from each other and from ``exclude``."""
         candidates = self.rng.permutation(population_size)
         candidates = candidates[candidates != exclude]
         return candidates[:count]
 
     def _donor(self, population: Sequence[Individual], index: int, best_index: int, scale: float) -> tuple[np.ndarray, list[int]]:
-        """Build the donor vector and report which individuals contributed."""
         genomes = [ind.genome for ind in population]
         target = genomes[index]
 
@@ -158,7 +148,6 @@ class DifferentialEvolution(Algorithm):
         return np.where(mask, donor, target)
 
     def _exponential_crossover(self, target: np.ndarray, donor: np.ndarray) -> np.ndarray:
-        """Exponential crossover: one contiguous circular block from the donor."""
         dimension = target.size
         trial = target.copy()
         start = int(self.rng.integers(0, dimension))
@@ -170,7 +159,6 @@ class DifferentialEvolution(Algorithm):
         return trial
 
     def step(self, population: list[Individual]) -> list[Individual]:
-        """One DE generation: mutate, cross, greedily select."""
         fitnesses = np.fromiter((ind.fitness for ind in population), dtype=float, count=len(population))
         best_index = int(np.argmax(fitnesses) if self.problem.maximising else np.argmin(fitnesses))
 
@@ -204,11 +192,9 @@ class DifferentialEvolution(Algorithm):
         return next_population
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
-        """Mean pairwise Euclidean distance across the population."""
         return mean_pairwise_euclidean([ind.genome for ind in population], self.rng, normaliser=self._diagonal)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
-        """Pack an individual into a JSON-safe payload for transfer."""
         return {
             "genome": [float(value) for value in individual.genome],
             "fitness": float(individual.fitness),
@@ -216,7 +202,6 @@ class DifferentialEvolution(Algorithm):
         }
 
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
-        """Rebuild an individual from a transferred payload."""
         return Individual(
             genome=np.asarray(payload["genome"], dtype=float),
             operator=Operator.MIGRATION_ARRIVAL.value,

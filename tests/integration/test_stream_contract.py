@@ -1,15 +1,3 @@
-"""The stream contract, end to end: whole runs against Redis 7 and Valkey 8.
-
-What the Archipelago Backend's Worker Pool relies on, checked on real runs:
-
-- each island's records arrive in ``seq`` order, rows and events alike;
-- ``run_start`` is the first entry and ``run_end`` the last, on the clean, time-limit and error
-  paths, and a failed run says why in the diagnostic just before ``run_end``;
-- a broker stall loses nothing; islands whose broker stays silent past the stall threshold fail
-  the run with a readable reason;
-- an unreachable or out-of-memory Redis fails the run before any island starts.
-"""
-
 from __future__ import annotations
 
 import socket
@@ -19,11 +7,11 @@ import uuid
 
 import pytest
 
-from archipelago_logging import validate_log
 from orchestrator.config import RunConfig
 from orchestrator.master import Master
-from orchestrator.redis_stream import BrokerError, read_stream, stream_key
+from orchestrator.redis_stream import BrokerError, stream_key
 
+from ..log_reader import read_stream, validate_log
 from .support import Broker, create_stream, settings_for
 
 pytestmark = pytest.mark.usefixtures("island_image")
@@ -54,7 +42,6 @@ def _records(broker: Broker, run_id: str) -> list[dict]:
 
 
 def _assert_bounded(records: list[dict], num_islands: int, *, every_island_ended: bool = True) -> dict:
-    """The contract every finished run keeps; returns validate_log's report."""
     report = validate_log(records)  # each emitter's seq and each island's eval_index exact
     assert records[0]["type"] == "run_start"
     assert records[-1]["type"] == "run_end"
@@ -88,10 +75,8 @@ def _wait_for_entries(broker: Broker, run_id: str, at_least: int, timeout: float
         time.sleep(0.1)
 
 
+# After freeze nothing is forwarded and no connection closes, as in a network partition.
 class _FreezableProxy:
-    """A TCP relay to Redis that can go silent: after ``freeze``, nothing is forwarded either
-    way and no connection is closed, as in a network partition."""
-
     def __init__(self, upstream_port: int) -> None:
         self._upstream_port = upstream_port
         self._listener = socket.create_server(("127.0.0.1", 0))
@@ -201,7 +186,6 @@ def test_a_broker_stall_slows_the_run_and_loses_nothing(broker):
 
 
 def test_islands_whose_broker_goes_silent_fail_the_run_with_the_reason(broker, monkeypatch):
-    """The islands' Redis stays silent past stall_seconds; the master's does not."""
     from orchestrator.docker_backend import DockerBackend
 
     proxy = _FreezableProxy(broker.port)
@@ -245,7 +229,6 @@ def test_an_unreachable_broker_fails_the_run_before_anything_starts(broker):
 
 
 def test_an_out_of_memory_broker_fails_the_run_before_any_island_starts(broker):
-    """noeviction: a full Redis refuses writes, and the run fails rather than lose records."""
     import docker
 
     config = _config()

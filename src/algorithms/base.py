@@ -1,5 +1,3 @@
-"""Algorithm abstraction and the island-side evaluation/logging context."""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -17,21 +15,12 @@ from archipelago_logging import (
     Operator,
     genome_hash,
 )
+from archipelago_logging.genome import to_jsonable
 from benchmarks.base import Domain, Problem, ProblemEvaluation
-
-__all__ = [
-    "Individual",
-    "Particle",
-    "ESIndividual",
-    "IslandContext",
-    "Algorithm",
-]
 
 
 @dataclass
 class Individual:
-    """One candidate solution and its provenance."""
-
     genome: Any
     fitness: float = float("nan")
     objective: float | None = None
@@ -46,7 +35,6 @@ class Individual:
     origin_individual_id: str | None = None
 
     def copy(self) -> "Individual":
-        """Shallow copy with an independent genome array where that matters."""
         clone = type(self)(**{key: getattr(self, key) for key in self.__dataclass_fields__})
         if isinstance(self.genome, np.ndarray):
             clone.genome = self.genome.copy()
@@ -56,8 +44,6 @@ class Individual:
 
 @dataclass
 class Particle(Individual):
-    """A PSO particle: position (``genome``) plus velocity and personal best."""
-
     velocity: np.ndarray | None = None
     best_genome: np.ndarray | None = None
     best_fitness: float = float("nan")
@@ -65,14 +51,10 @@ class Particle(Individual):
 
 @dataclass
 class ESIndividual(Individual):
-    """An Evolution Strategy individual: object variables plus self-adaptive step sizes."""
-
     sigma: np.ndarray | float | None = None
 
 
 class IslandContext:
-    """Everything one island's algorithm is allowed to touch."""
-
     def __init__(
         self,
         *,
@@ -82,7 +64,6 @@ class IslandContext:
         logger: EventLogger,
         genome_policy: GenomePolicy,
         genome_encoding: GenomeEncoding,
-        id_minter: IndividualIdMinter | None = None,
         max_evaluations: int | None = None,
     ) -> None:
         self.island_id = island_id
@@ -91,7 +72,7 @@ class IslandContext:
         self.logger = logger
         self.genome_policy = genome_policy
         self.genome_encoding = genome_encoding
-        self.id_minter = id_minter or IndividualIdMinter(island_id)
+        self.id_minter = IndividualIdMinter(island_id)
         self.max_evaluations = max_evaluations
 
         self.generation = 0
@@ -104,7 +85,6 @@ class IslandContext:
         self.gp_exact_constants: Callable[[Individual], list[tuple[int, float]] | None] | None = None
 
     def evaluate(self, individual: Individual) -> Individual:
-        """Score ``individual``, record it, and update the island's best-so-far."""
         result: ProblemEvaluation = self.problem.evaluate(individual.genome)
 
         individual.fitness = result.fitness
@@ -147,17 +127,13 @@ class IslandContext:
         return individual
 
     def evaluate_all(self, individuals: Iterable[Individual]) -> list[Individual]:
-        """Evaluate a batch in order. Order is the trajectory order in the log."""
         return [self.evaluate(individual) for individual in individuals]
 
     def budget_exhausted(self) -> bool:
-        """``True`` once the optional evaluation budget is spent."""
         return self.max_evaluations is not None and self.evaluations >= self.max_evaluations
 
 
 class Algorithm(ABC):
-    """Base class for the five island algorithms."""
-
     name: str = "unnamed"
     supported_domains: frozenset[Domain] = frozenset()
     genome_encoding: GenomeEncoding = GenomeEncoding.REAL_VECTOR
@@ -170,43 +146,36 @@ class Algorithm(ABC):
         self.attach()
 
     def attach(self) -> None:
-        """Hook the algorithm's genome view into the context."""
         self.ctx.genome_encoding = self.genome_encoding
         self.ctx.genome_for_log = self.genome_for_log
 
     @abstractmethod
     def initialize(self, population_size: int) -> list[Individual]:
-        """Build and evaluate the initial population."""
+        pass
 
     @abstractmethod
     def step(self, population: list[Individual]) -> list[Individual]:
-        """Advance one generation and return the new population."""
+        pass
 
     def genome_for_log(self, individual: Individual) -> Any:
-        """The object handed to the genome policy for this individual."""
         return individual.genome
 
     def genome_hash(self, individual: Individual) -> str:
         return genome_hash(self.genome_encoding, self.genome_for_log(individual), self.ctx.genome_policy.precision_decimals)
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
-        """Return ``(value, metric_name, sample_size)`` for ``generation_end``."""
         return (None, None, None)
 
     @abstractmethod
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
-        """Convert an individual to a JSON-safe payload for transfer to another island."""
+        pass
 
     @abstractmethod
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
-        """Rebuild an individual from a transferred payload."""
+        pass
 
     def describe(self) -> dict[str, Any]:
-        """Resolved parameters, logged in ``island_start.algorithm_params``."""
         return {"algorithm": self.name, "genome_encoding": self.genome_encoding.value, **self.params}
 
     def best_genome_full(self, individual: Individual) -> Any:
-        """Best genome in full JSON form, for ``island_end`` and ``run_end``."""
-        from archipelago_logging.genome import _to_jsonable
-
-        return _to_jsonable(self.genome_encoding, self.genome_for_log(individual))
+        return to_jsonable(self.genome_encoding, self.genome_for_log(individual))

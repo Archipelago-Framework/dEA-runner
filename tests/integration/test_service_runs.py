@@ -1,29 +1,22 @@
-"""The Runner's HTTP API end to end: real master containers, real islands, real Redis.
-
-The service runs in-process, on the host, so each run's master container shares the host's
-network, and so do its islands; the session's runner and island images are used.
-"""
-
 from __future__ import annotations
 
 import contextlib
 import time
 
+import docker
 import pytest
 from fastapi.testclient import TestClient
 
-import docker
-from archipelago_logging import new_run_id, validate_log
-from orchestrator.redis_stream import read_stream, stream_key
+from orchestrator.redis_stream import stream_key
 from service.app import create_app
 
+from ..log_reader import new_run_id, read_stream, validate_log
 from .support import Broker, create_stream, settings_for
 
 pytestmark = pytest.mark.usefixtures("runner_image")
 
 SHORT = {"evaluation_budget": 2000}
 LONG = ("GA_TSP_KroA100", {"evaluation_budget": 250_000})
-"""A run that cannot end on its own within any of these tests: it takes minutes."""
 
 
 @contextlib.contextmanager
@@ -87,7 +80,6 @@ def test_a_run_goes_from_post_to_finished_with_a_valid_stream(run_broker):
 
 
 def test_a_run_without_migration_migrates_nothing(run_broker):
-    """The baseline the backend asked for: migration.enabled false through the API."""
     with _service(run_broker) as client:
         run_id, status, _ = _post(client, overrides={**SHORT, "migration.enabled": False, "seed": 7})
         assert status == 202
@@ -115,7 +107,6 @@ def test_a_repeat_is_idempotent_and_a_different_request_conflicts(run_broker):
 
 
 def test_a_stream_the_service_has_no_record_of_is_a_conflict(run_broker):
-    """After a restart, a retried POST must never start a second run into an old stream."""
     run_id = new_run_id()
     run_broker.client().xadd(stream_key(run_id), {"kind": "event", "data": "{}"})
     with _service(run_broker) as client:
@@ -180,7 +171,6 @@ def test_a_run_that_cannot_start_its_islands_fails_with_the_reason(run_broker):
 
 
 def test_the_time_limit_stops_a_run_and_fails_it_even_after_a_restart(run_broker):
-    """The backend treats run_end's time_limit as a failure; so does the Runner, always."""
     failed = {"state": "failed", "error": "stopped by the Runner's time limit of 5 s"}
     with _service(run_broker, run_time_limit_seconds=5.0) as client:
         run_id, _, _ = _post(client, *LONG)
@@ -224,7 +214,6 @@ def test_a_restarted_service_keeps_running_runs_and_loses_queued_ones(run_broker
 
 
 def test_a_failed_run_the_service_never_saw_is_answered_from_run_end(run_broker):
-    """After a restart the stream is all there is: run_end's error is the run's error."""
     import json
 
     run_id = new_run_id()
@@ -265,7 +254,6 @@ def test_a_failed_run_the_service_never_saw_is_answered_from_run_end(run_broker)
         ([("event", {"type": "run_end", "seq": 9, "termination_reason": "completed"}), ("raw", None)], {"state": "finished", "error": None}),
         # An abort with no run_end: the Runner does not know how the run ended.
         ([("event", {"type": "generation_end", "seq": 8}), ("raw", None)], None),
-        # Not JSON at all.
         ([("event", {"type": "generation_end", "seq": 8}), ("event", "not json")], None),
     ],
 )

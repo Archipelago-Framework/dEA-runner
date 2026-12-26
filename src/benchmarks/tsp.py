@@ -1,5 +1,3 @@
-"""Travelling Salesman Problem, read from a TSPLIB instance file."""
-
 from __future__ import annotations
 
 import math
@@ -11,13 +9,9 @@ import numpy as np
 
 from .base import PermutationProblem, ProblemEvaluation, resolve_instance_path
 
-__all__ = ["TSPInstance", "TSP", "load_tsplib_file"]
-
 
 @dataclass
 class TSPInstance:
-    """A TSP instance as an explicit distance matrix, plus coordinates when known."""
-
     distances: np.ndarray
     name: str = "tsp"
     coordinates: np.ndarray | None = None
@@ -32,7 +26,6 @@ class TSPInstance:
 
     @property
     def n(self) -> int:
-        """Number of cities."""
         return int(self.distances.shape[0])
 
 
@@ -52,19 +45,18 @@ def _max_2d(a: np.ndarray, b: np.ndarray) -> float:
     return float(max(round(abs(a[0] - b[0])), round(abs(a[1] - b[1]))))
 
 
+# TSPLIB's pseudo-Euclidean distance, used by att48 and att532.
 def _att(a: np.ndarray, b: np.ndarray) -> float:
-    """TSPLIB pseudo-Euclidean distance, used by the ``att48``/``att532`` instances."""
     dx, dy = a[0] - b[0], a[1] - b[1]
     rij = math.sqrt((dx * dx + dy * dy) / 10.0)
     tij = float(round(rij))
     return tij + 1.0 if tij < rij else tij
 
 
+# TSPLIB's geographical distance in kilometres.
 def _geo(a: np.ndarray, b: np.ndarray) -> float:
-    """TSPLIB geographical distance on a sphere of radius 6378.388 km."""
-
+    # TSPLIB coordinates are degrees and minutes, not decimal degrees.
     def to_radians(value: float) -> float:
-        """TSPLIB GEO convention: degrees and minutes, not decimal degrees."""
         degrees = int(value)
         minutes = value - degrees
         return math.pi * (degrees + 5.0 * minutes / 3.0) / 180.0
@@ -105,13 +97,11 @@ def _matrix_from_coordinates(coordinates: np.ndarray, edge_weight_type: str) -> 
 
 
 def _matrix_from_explicit(values: list[float], count: int, weight_format: str) -> np.ndarray:
-    """Expand a TSPLIB ``EDGE_WEIGHT_SECTION`` into a full symmetric matrix."""
     matrix = np.zeros((count, count), dtype=float)
     fmt = weight_format.upper()
     stream = iter(values)
 
     def take() -> float:
-        """Pull the next weight, failing loudly if the section is short."""
         try:
             return next(stream)
         except StopIteration as exc:
@@ -147,7 +137,6 @@ def _matrix_from_explicit(values: list[float], count: int, weight_format: str) -
 
 
 def load_tsplib_file(path: str | Path) -> TSPInstance:
-    """Parse a TSPLIB ``.tsp`` file. Relative paths are repo-root-relative."""
     path = resolve_instance_path(path, what="TSPLIB instance file")
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
 
@@ -212,8 +201,6 @@ def load_tsplib_file(path: str | Path) -> TSPInstance:
 
 
 class TSP(PermutationProblem):
-    """Symmetric TSP as a permutation-encoded minimisation problem."""
-
     maximising = False
 
     def __init__(self, instance_file: str, **params: Any) -> None:
@@ -230,7 +217,6 @@ class TSP(PermutationProblem):
         self._distances = instance.distances
 
     def evaluate(self, genome: Sequence[int]) -> ProblemEvaluation:
-        """Score one tour by its closed length."""
         tour = np.asarray(genome, dtype=int)
         length = float(np.sum(self._distances[tour, np.roll(tour, -1)]))
         return ProblemEvaluation(fitness=length)
@@ -239,7 +225,6 @@ class TSP(PermutationProblem):
         return {"type": "tsp", "distances": self._distances.tolist()}
 
     def describe(self) -> dict[str, Any]:
-        """Instance facts recorded in island_start.benchmark_params."""
         return {
             **super().describe(),
             "instance_name": self.instance.name,

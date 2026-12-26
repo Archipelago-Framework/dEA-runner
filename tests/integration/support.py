@@ -1,5 +1,3 @@
-"""Broker access and settings for container tests."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,8 +13,6 @@ TEST_RUNNER_IMAGE = "archipelago-runner:pytest"
 
 @dataclass(frozen=True)
 class Broker:
-    """A throwaway broker container, configured as the backend runs Redis."""
-
     name: str
     url: str
     port: int
@@ -34,7 +30,6 @@ def create_stream(redis_url: str, run_id: str) -> None:
 
 
 def settings_for(broker: Broker, **overrides) -> ServiceSettings:
-    """Service settings for a test run: the session's images, small containers, quick timeouts."""
     return ServiceSettings(
         **{
             "redis_url": broker.url,

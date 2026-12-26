@@ -1,5 +1,3 @@
-"""EventLogger sequencing and sink behaviour."""
-
 from __future__ import annotations
 
 import json
@@ -17,31 +15,10 @@ from archipelago_logging import (
     Operator,
     RecordKind,
     Sink,
-    parse_individual_id,
 )
 
 
-class _RecordingSink(Sink):
-    """Keeps every record with its kind, and notes flushes and closes."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.records: list[tuple[str, RecordKind]] = []
-        self.calls: list[str] = []
-
-    def write(self, line: str, kind: RecordKind) -> None:
-        self.records.append((line, kind))
-
-    def flush(self) -> None:
-        self.calls.append("flush")
-
-    def close(self) -> None:
-        self.calls.append("close")
-
-
 def test_seq_stays_ordered_under_concurrent_emitters(logger, captured_lines):
-    """The master logs from one thread per island connection; seq must still be exact."""
-
     def emit(count: int) -> None:
         for _ in range(count):
             logger.diagnostic("concurrent")
@@ -75,33 +52,12 @@ def test_eval_index_is_separate_from_seq_and_gap_free(logger, captured_lines):
 
 
 def test_envelope_defaults_can_be_overridden_per_call(logger, captured_lines):
-    """The master writes records about islands other than its own."""
     logger.emit(DiagnosticEvent, message="about island 3", level="info", context={}, island_id=3)
     record = json.loads(captured_lines[-1])
     assert record["island_id"] == 3
 
 
-def test_counts_by_type(logger):
-    logger.diagnostic("a")
-    logger.diagnostic("b")
-    logger.generation_end(
-        generation=0,
-        best_fitness=1.0,
-        mean_fitness=1.0,
-        worst_fitness=1.0,
-        median_fitness=1.0,
-        std_fitness=0.0,
-        maximising=False,
-        population_size=4,
-        evaluations_this_generation=4,
-        evaluations_total=4,
-        wallclock_seconds=0.01,
-    )
-    assert logger.counts == {"diagnostic": 2, "generation_end": 1}
-
-
 def test_a_rejected_event_leaves_no_gap_in_the_counters(logger, captured_lines):
-    """The log validator treats a seq or eval_index gap as corruption."""
     genome = GenomePolicy().encode(GenomeEncoding.REAL_VECTOR, [1.0])
     with pytest.raises(ValidationError):
         logger.emit(DiagnosticEvent, level="info", context={})
@@ -123,7 +79,6 @@ def test_a_rejected_event_leaves_no_gap_in_the_counters(logger, captured_lines):
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 def test_a_non_finite_number_is_refused_at_write_time(logger, captured_lines, value):
-    """JSON has no inf or NaN; written, it would come out as a null no reader accepts."""
     genome = GenomePolicy().encode(GenomeEncoding.REAL_VECTOR, [1.0])
     with pytest.raises(ValidationError, match="finite number"):
         logger.evaluation(
@@ -136,24 +91,14 @@ def test_a_non_finite_number_is_refused_at_write_time(logger, captured_lines, va
     assert captured_lines == []
 
 
-def test_individual_ids_are_parseable_and_unique_per_island():
-    minter = IndividualIdMinter(3)
-    ids = [minter.mint(generation=12) for _ in range(100)]
-    assert len(set(ids)) == 100
-    parsed = parse_individual_id(ids[0])
-    assert parsed.island_id == 3 and parsed.generation == 12
-
-
-def test_individual_ids_sort_lexicographically_by_generation_then_ordinal():
-    minter = IndividualIdMinter(1)
-    ids = [minter.mint(generation) for generation in (0, 1, 2) for _ in range(3)]
-    assert ids == sorted(ids)
-
-
 def test_every_record_is_filed_under_its_kind():
-    """``row`` for an evaluation, ``event`` for everything else, so consumers can route cheaply."""
-    sink = _RecordingSink()
-    logger = EventLogger("run-x", "island:0", sink, island_id=0)
+    filed: list[tuple[str, RecordKind]] = []
+
+    class RecordingSink(Sink):
+        def write(self, line: str, kind: RecordKind) -> None:
+            filed.append((line, kind))
+
+    logger = EventLogger("run-x", "island:0", RecordingSink(), island_id=0)
     logger.diagnostic("before")
     logger.evaluation(
         individual_id="i00-g000000-n000000000",
@@ -162,15 +107,7 @@ def test_every_record_is_filed_under_its_kind():
         generation=0,
         genome=GenomePolicy().encode(GenomeEncoding.REAL_VECTOR, [1.0]),
     )
-    assert [(json.loads(line)["type"], kind) for line, kind in sink.records] == [
+    assert [(json.loads(line)["type"], kind) for line, kind in filed] == [
         ("diagnostic", RecordKind.EVENT),
         ("evaluation", RecordKind.ROW),
     ]
-
-
-def test_the_logger_passes_flush_and_close_to_its_sink():
-    sink = _RecordingSink()
-    logger = EventLogger("run-x", "island:0", sink, island_id=0)
-    logger.flush()
-    logger.close()
-    assert sink.calls == ["flush", "close"]

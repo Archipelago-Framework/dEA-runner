@@ -1,20 +1,16 @@
-"""Run and island lifecycle records and diagnostics."""
-
 from __future__ import annotations
 
 from typing import Any, Literal
 
 from pydantic import Field
 
-from .base import BaseEvent, DiagnosticLevel, IslandEvent
+from .base import BaseEvent, IslandEvent
 
 
 class RunStartEvent(BaseEvent):
-    """First record of a run. Carries the fully resolved configuration."""
-
     type: Literal["run_start"] = "run_start"
     started_at: str = Field(description="Human-facing UTC ISO 8601 timestamp.")
-    harness_version: str = Field(description="Version of the Runner that produced this record (the field keeps its historical name).")
+    harness_version: str = Field(description="Version of the Runner that produced this record.")
     algorithm: str = Field(description="Registry name of the EA, e.g. 'de'.")
     benchmark: str = Field(description="Registry name of the problem, e.g. 'sphere'.")
     num_islands: int
@@ -46,8 +42,6 @@ class RunStartEvent(BaseEvent):
 
 
 class IslandStartEvent(IslandEvent):
-    """One island has come up and is about to initialise its population."""
-
     type: Literal["island_start"] = "island_start"
     algorithm: str
     algorithm_params: dict[str, Any] = Field(
@@ -76,9 +70,8 @@ class IslandStartEvent(IslandEvent):
     clock_offset_rtt_ns: int | None = Field(default=None, description="Round-trip time of the offset probe; uncertainty is ~rtt/2.")
 
 
+# Absent for an island that crashed.
 class IslandEndEvent(IslandEvent):
-    """One island finished (or gave up). Absent for an island that crashed."""
-
     type: Literal["island_end"] = "island_end"
     termination_reason: str
     generations_completed: int
@@ -107,8 +100,6 @@ class IslandEndEvent(IslandEvent):
 
 
 class RunEndEvent(BaseEvent):
-    """Last record of a run, written by the master."""
-
     type: Literal["run_end"] = "run_end"
     ended_at: str
     termination_reason: str
@@ -133,9 +124,7 @@ class RunEndEvent(BaseEvent):
 
 
 class DiagnosticEvent(BaseEvent):
-    """Free-form Runner diagnostics kept in-band with the run."""
-
     type: Literal["diagnostic"] = "diagnostic"
-    level: str = DiagnosticLevel.INFO.value
+    level: str = "info"
     message: str
     context: dict[str, Any] = Field(default_factory=dict)
