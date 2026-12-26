@@ -1,6 +1,6 @@
 """Presets, and the overrides the Archipelago Backend may apply to them.
 
-A preset is one YAML file in ``config/``, named by its file name. A run is a preset plus at most
+A preset is one YAML file in ``presets/``, named by its file name. A run is a preset plus at most
 the override keys in :data:`OVERRIDES`, within their bounds; everything else about the run comes
 from the preset.
 """
@@ -21,7 +21,7 @@ from orchestrator.topology import TOPOLOGIES
 
 __all__ = ["OVERRIDES", "Preset", "InvalidRequest", "load_presets", "canonical_request"]
 
-PRESETS_DIR = Path(__file__).resolve().parents[2] / "config"
+PRESETS_DIR = Path(__file__).resolve().parents[2] / "presets"
 
 OVERRIDES: dict[str, dict[str, Any]] = {
     "num_islands": {"type": "int", "min": 4, "max": 6},

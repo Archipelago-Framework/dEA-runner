@@ -22,7 +22,7 @@ benchmark_params:
   # plain Rastrigin on its classical domain -- never a randomly shifted stand-in.
   # Add `rotation_file:` alongside it to rotate as well; no rotation matrix ships
   # with this repo, so the run above is shifted but not rotated.
-  shift_file: benchmarks/data/cec/shift_data_3.txt
+  shift_file: data/cec/shift_data_3.txt
 
 # 100,000 evaluations across the archipelago: 20,000 per island, ~200 generations
 # of a 100-individual population, unless stagnation ends it sooner.

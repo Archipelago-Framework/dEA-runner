@@ -19,7 +19,7 @@ algorithm_params:
 
 benchmark: tsp
 benchmark_params:
-  instance_file: benchmarks/data/tsp/kroA100.tsp
+  instance_file: data/tsp/kroA100.tsp
 
 evaluation_budget: 100000
 target_generations: 250

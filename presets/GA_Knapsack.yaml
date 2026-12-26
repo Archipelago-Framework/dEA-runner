@@ -16,7 +16,7 @@ algorithm_params:
 
 benchmark: knapsack
 benchmark_params:
-  instance_file: benchmarks/data/knapsack/strongly_correlated_n100_R1000.kp
+  instance_file: data/knapsack/strongly_correlated_n100_R1000.kp
 
 evaluation_budget: 100000
 target_generations: 200

@@ -185,7 +185,7 @@ def load_regression_table(
 
 REAL_REGRESSION_DATASETS: dict[str, dict[str, Any]] = {
     "yacht": {
-        "path": "benchmarks/data/regression/yacht_hydrodynamics.data",
+        "path": "data/regression/yacht_hydrodynamics.data",
         "target_column": -1,
         "formula": "UCI Yacht Hydrodynamics (Gerritsma et al.); target = residuary resistance per unit weight",
         "variable_names": [
@@ -198,7 +198,7 @@ REAL_REGRESSION_DATASETS: dict[str, dict[str, Any]] = {
         ],
     },
     "airfoil": {
-        "path": "benchmarks/data/regression/airfoil_self_noise.dat",
+        "path": "data/regression/airfoil_self_noise.dat",
         "target_column": -1,
         "formula": "UCI Airfoil Self-Noise (Brooks, Pope & Marcolini, NASA 1989); target = scaled sound pressure level in dB",
         "variable_names": [
@@ -240,7 +240,7 @@ class SymbolicRegression(RegressionProblem):
                 path = REPOSITORY_ROOT / path
             if not path.exists():
                 raise FileNotFoundError(
-                    f"real regression dataset {key!r} is not present at {path}. It is committed under benchmarks/data/; restore it from git."
+                    f"real regression dataset {key!r} is not present at {path}. It is committed under data/; restore it from git."
                 )
             x, y, names = load_regression_table(path, spec["target_column"], csv_max_rows)
             names = spec.get("variable_names", names)

@@ -82,7 +82,7 @@ def test_without_data_files_the_problem_is_an_honest_no_op():
 
 def test_a_missing_instance_file_is_an_error_not_a_generated_substitute():
     with pytest.raises(FileNotFoundError, match="does not generate substitutes"):
-        ShiftedRotated("sphere", dimension=4, shift_file="benchmarks/data/cec/nope.txt")
+        ShiftedRotated("sphere", dimension=4, shift_file="data/cec/nope.txt")
 
 
 @pytest.fixture
@@ -177,7 +177,7 @@ def test_tsp_is_symmetric_under_tour_reversal(rng, tmp_path):
 def test_a_relative_instance_path_resolves_against_the_repository_not_the_cwd(monkeypatch, tmp_path):
     """Islands run with a different cwd from the master; both must find the same file."""
     monkeypatch.chdir(tmp_path)
-    problem = TSP(instance_file="benchmarks/data/tsp/berlin52.tsp")
+    problem = TSP(instance_file="data/tsp/berlin52.tsp")
     assert problem.dimension == 52
 
 
@@ -272,8 +272,8 @@ def test_regression_loader_reports_the_offending_line(tmp_path):
 
 
 REQUIRED_INSTANCES = {
-    "knapsack": {"instance_file": "benchmarks/data/knapsack/uncorrelated_n100_R1000.kp"},
-    "tsp": {"instance_file": "benchmarks/data/tsp/berlin52.tsp"},
+    "knapsack": {"instance_file": "data/knapsack/uncorrelated_n100_R1000.kp"},
+    "tsp": {"instance_file": "data/tsp/berlin52.tsp"},
 }
 
 

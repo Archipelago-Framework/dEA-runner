@@ -28,10 +28,10 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
 COPY src/archipelago_logging/ ./src/archipelago_logging/
 COPY src/algorithms/ ./src/algorithms/
 COPY src/benchmarks/ ./src/benchmarks/
-COPY benchmarks/data/ ./benchmarks/data/
+COPY data/ ./data/
 COPY src/orchestrator/ ./src/orchestrator/
 COPY src/service/ ./src/service/
-COPY config/ ./config/
+COPY presets/ ./presets/
 
 EXPOSE 8000
 

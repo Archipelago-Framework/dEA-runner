@@ -24,7 +24,7 @@ __all__ = [
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
-DATA_ROOT = REPOSITORY_ROOT / "benchmarks" / "data"
+DATA_ROOT = REPOSITORY_ROOT / "data"
 
 
 def resolve_instance_path(path: str | Path, *, what: str = "instance file") -> Path:
@@ -35,7 +35,7 @@ def resolve_instance_path(path: str | Path, *, what: str = "instance file") -> P
         raise FileNotFoundError(
             f"{what} not found: {resolved}. Instance files are required -- the Runner "
             f"does not generate substitutes. The shipped instances are committed under "
-            f"benchmarks/data/; restore a missing one from git."
+            f"data/; restore a missing one from git."
         )
     return resolved
 

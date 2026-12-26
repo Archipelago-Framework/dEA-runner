@@ -20,7 +20,7 @@ algorithm_params:
 
 benchmark: tsp
 benchmark_params:
-  instance_file: benchmarks/data/tsp/berlin52.tsp
+  instance_file: data/tsp/berlin52.tsp
 
 evaluation_budget: 100000
 target_generations: 300

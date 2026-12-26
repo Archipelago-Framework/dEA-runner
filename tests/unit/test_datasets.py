@@ -1,4 +1,4 @@
-"""The real benchmark instances committed under ``benchmarks/data/``."""
+"""The real benchmark instances committed under ``data/``."""
 
 from __future__ import annotations
 
@@ -17,20 +17,20 @@ from service.presets import load_presets
 
 
 def _data_root(repository_root):
-    return repository_root / "benchmarks" / "data"
+    return repository_root / "data"
 
 
 def _manifest(repository_root) -> dict:
     path = _data_root(repository_root) / "MANIFEST.json"
     if not path.exists():
-        pytest.fail("benchmarks/data/MANIFEST.json is missing; restore it from git")
+        pytest.fail("data/MANIFEST.json is missing; restore it from git")
     return json.loads(path.read_text())
 
 
 def _require(repository_root, relative: str):
     path = _data_root(repository_root) / relative
     if not path.exists():
-        pytest.fail(f"{relative} is missing from benchmarks/data/; restore it from git")
+        pytest.fail(f"{relative} is missing from data/; restore it from git")
     return path
 
 
@@ -128,7 +128,7 @@ def test_a_real_knapsack_instance_drives_a_problem(repository_root):
 @pytest.mark.parametrize("name", sorted(REAL_REGRESSION_DATASETS))
 def test_real_regression_datasets_load(repository_root, name):
     spec = REAL_REGRESSION_DATASETS[name]
-    _require(repository_root, spec["path"].split("benchmarks/data/", 1)[1])
+    _require(repository_root, spec["path"].split("data/", 1)[1])
 
     problem = create_problem(name, {})
     assert problem.x.ndim == 2

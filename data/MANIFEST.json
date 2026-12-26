@@ -71,6 +71,6 @@
       "url": "https://raw.githubusercontent.com/mastqe/tsplib/master/kroA100.tsp"
     }
   },
-  "note": "Provenance for the third-party benchmark instances under benchmarks/data/: the source URL, size and SHA-256 of each file. tests/unit/test_datasets.py verifies every checksum.",
+  "note": "Provenance for the third-party benchmark instances under data/: the source URL, size and SHA-256 of each file. tests/unit/test_datasets.py verifies every checksum.",
   "schema": 1
 }
