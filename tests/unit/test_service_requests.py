@@ -12,8 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from orchestrator.settings import ServiceSettings
-from orchestrator.topology import TOPOLOGIES
-from service import create_app
+from orchestrator.migration.topology import TOPOLOGIES
+from service.app import create_app
 from service.presets import canonical_request, load_presets
 
 RUN_ID = "run-20261031T120000Z-1a2b3c4d"

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 import docker
 from archipelago_logging import new_run_id, validate_log
 from orchestrator.redis_stream import read_stream, stream_key
-from service import create_app
+from service.app import create_app
 
 from .support import Broker, create_stream, settings_for
 

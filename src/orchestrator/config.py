@@ -179,8 +179,8 @@ class RunConfig(_Base):
         from algorithms.registry import accepted_parameters, algorithm_class, check_compatible
         from benchmarks.registry import accepted_parameters as accepted_benchmark_parameters
         from benchmarks.registry import available_benchmarks, benchmark_domain
-        from orchestrator.migration import REPLACEMENT_POLICIES, SELECTION_POLICIES
-        from orchestrator.topology import TOPOLOGIES, build_topology
+        from orchestrator.migration.policies import REPLACEMENT_POLICIES, SELECTION_POLICIES
+        from orchestrator.migration.topology import TOPOLOGIES, build_topology
 
         algorithm_class(self.algorithm)
         if self.benchmark.lower() not in available_benchmarks():

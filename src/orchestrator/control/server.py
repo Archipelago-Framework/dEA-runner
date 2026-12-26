@@ -11,9 +11,9 @@ from typing import Any
 from archipelago_logging import EventLogger, MigrationIdMinter, wall_now
 
 from .protocol import Op, ProtocolError, iter_messages, recv_message, send_message
-from .redis_stream import BrokerError
-from .seeding import seed_for_broker
-from .topology import Topology
+from ..redis_stream import BrokerError
+from ..seeding import seed_for_broker
+from ..migration.topology import Topology
 
 __all__ = ["ControlServer", "IslandStatus", "PendingMigration"]
 

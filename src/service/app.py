@@ -22,7 +22,7 @@ from archipelago_logging.version import HARNESS_VERSION
 from orchestrator.settings import ServiceSettings
 
 from .presets import OVERRIDES, PRESETS_DIR, InvalidRequest, canonical_request, load_presets
-from .runs import BrokerUnavailable, Conflict, RunQueue
+from .run_queue import BrokerUnavailable, Conflict, RunQueue
 from .schemas import EXAMPLE_RUN_ID, ErrorBody, HealthView, PresetsView, RunRequest, RunView
 from .schemas import PresetView as PresetView
 

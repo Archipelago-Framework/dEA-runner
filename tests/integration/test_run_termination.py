@@ -52,12 +52,12 @@ def test_a_wall_clock_limit_stops_the_run_cleanly(tmp_path, repository_root, isl
 
 def test_an_island_that_raises_reports_the_error_rather_than_vanishing(tmp_path, repository_root, monkeypatch, run_broker):
     """An island failure must appear in the log, not only on a lost stderr."""
-    from orchestrator import island_runner
+    from orchestrator import island
 
     config = _config(run_broker)
     run_id = "run-20261027T120000Z-e1404e40"
     create_stream(run_broker.url, run_id)
-    runner = island_runner.IslandRunner(config, settings_for(run_broker), 0, run_id)
+    runner = island.IslandRunner(config, settings_for(run_broker), 0, run_id)
 
     def explode(_population):
         raise RuntimeError("deliberate failure for the error path")
@@ -75,7 +75,7 @@ def test_an_island_that_raises_reports_the_error_rather_than_vanishing(tmp_path,
 def _launch_island_0_with(monkeypatch, *, config=None, settings=None):
     """Launch island 0 with its config JSON passed through ``config`` and its settings updated
     with ``settings``; the other islands as normal."""
-    from orchestrator.backends import DockerBackend
+    from orchestrator.docker_backend import DockerBackend
 
     original = DockerBackend.launch
 
@@ -165,7 +165,7 @@ def _wait_for_evaluations(broker, run_id: str, at_least: int, timeout: float = 1
 
 def test_an_island_killed_mid_run_ends_the_run_cleanly_with_the_reason(repository_root, island_image, run_broker):
     import docker
-    from orchestrator.backends import DockerBackend
+    from orchestrator.docker_backend import DockerBackend
 
     run_id = "run-20261027T120000Z-0dead001"
     config = _config(run_broker, run_id=run_id, evaluation_budget=200_000, target_generations=400)

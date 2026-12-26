@@ -273,18 +273,18 @@ def test_generation_and_island_hashes_match_evaluations_at_configured_precision(
 
     from algorithms.base import Individual
     from archipelago_logging import CallbackSink, new_run_id
-    from orchestrator import island_runner
+    from orchestrator import island
     from orchestrator.config import RunConfig
     from orchestrator.settings import ServiceSettings
 
-    monkeypatch.setattr(island_runner, "RedisStreamWriter", lambda *_args, **_kwargs: CallbackSink(captured_lines.append))
+    monkeypatch.setattr(island, "RedisStreamWriter", lambda *_args, **_kwargs: CallbackSink(captured_lines.append))
     config = RunConfig(
         run_id=new_run_id(),
         benchmark="sphere",
         benchmark_params={"dimension": 2},
         logging={"genome_mode": mode, "genome_precision_decimals": 2},
     )
-    runner = island_runner.IslandRunner(config, ServiceSettings(), 0, config.run_id)
+    runner = island.IslandRunner(config, ServiceSettings(), 0, config.run_id)
     population = runner.ctx.evaluate_all(Individual(np.array([x, 0.0])) for x in (2.0, 1.001, 1.002))
     runner._emit_generation_end(population, 0, 0.0, 0, 0)
 

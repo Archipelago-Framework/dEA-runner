@@ -16,14 +16,14 @@ from typing import Any
 from archipelago_logging import EventLogger, TerminationReason, iso_now
 from archipelago_logging.version import HARNESS_VERSION
 
-from .backends import DockerBackend, IslandSpec
+from .docker_backend import DockerBackend, IslandSpec
 from .config import RUN_CONFIG_ENV, RunConfig
-from .control_server import ControlServer
+from .control.server import ControlServer
 from .provenance import dataset_provenance, host_facts
 from .redis_stream import RedisStreamWriter, ping_broker, stream_key, stream_length
 from .results import RunSummary, add_island_results, failure_text, global_best
 from .settings import ServiceSettings
-from .topology import build_topology, describe_topology
+from .migration.topology import build_topology, describe_topology
 
 __all__ = ["Master", "RunSummary", "main"]
 

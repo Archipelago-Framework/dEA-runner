@@ -7,7 +7,7 @@ import docker.errors
 import pytest
 import requests
 
-from orchestrator.backends.docker_backend import DockerBackend
+from orchestrator.docker_backend import DockerBackend
 from orchestrator.settings import ServiceSettings
 
 

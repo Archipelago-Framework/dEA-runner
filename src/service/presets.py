@@ -17,7 +17,7 @@ import yaml
 from pydantic import ValidationError
 
 from orchestrator.config import RunConfig
-from orchestrator.topology import TOPOLOGIES
+from orchestrator.migration.topology import TOPOLOGIES
 
 __all__ = ["OVERRIDES", "Preset", "InvalidRequest", "load_presets", "canonical_request"]
 

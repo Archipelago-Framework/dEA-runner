@@ -419,7 +419,7 @@ def test_every_algorithm_runs_distributed_and_logs_validly(
 
 
 def test_a_supplied_run_id_is_used_everywhere(run_broker):
-    from orchestrator.backends import DockerBackend
+    from orchestrator.docker_backend import DockerBackend
 
     supplied = "run-20261026T120000Z-feedf00d"
     summary, records = _run(_config(run_id=supplied), run_broker)
@@ -446,7 +446,7 @@ def test_containers_are_removed_after_the_run(completed_run):
 
 def test_a_missing_island_image_fails_with_an_actionable_message(run_broker):
     """Images are built before runs start (compose builds both); the Runner never builds one."""
-    from orchestrator.backends import DockerUnavailable
+    from orchestrator.docker_backend import DockerUnavailable
 
     settings = settings_for(run_broker, island_image="archipelago-does-not-exist:latest")
     config = _config()

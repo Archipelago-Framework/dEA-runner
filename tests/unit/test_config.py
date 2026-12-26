@@ -204,7 +204,7 @@ def test_the_torus_rule_rejects_exactly_the_tori_that_are_rings():
     """The rule checks degree; this checks it against graph isomorphism, case by case."""
     import itertools
 
-    from orchestrator.topology import build_topology
+    from orchestrator.migration.topology import build_topology
 
     def edges(topology):
         return {(a, b) for a, outs in topology.items() for b in outs}

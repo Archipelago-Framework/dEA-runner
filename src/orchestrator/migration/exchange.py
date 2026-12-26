@@ -10,7 +10,7 @@ from algorithms.base import Algorithm, Individual
 from archipelago_logging import wall_now
 
 from ..config import MigrationConfig
-from ..control_client import ControlClient
+from ..control.client import ControlClient
 from .policies import choose_replacements, select_migrants
 
 

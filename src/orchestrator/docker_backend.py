@@ -9,8 +9,8 @@ from typing import Any
 import docker
 import docker.errors
 
-from ..config import ISLAND_CONFIG_ENV
-from ..settings import ServiceSettings
+from .config import ISLAND_CONFIG_ENV
+from .settings import ServiceSettings
 
 __all__ = [
     "DockerBackend",

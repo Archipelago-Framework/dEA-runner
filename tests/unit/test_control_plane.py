@@ -8,9 +8,9 @@ import time
 import pytest
 
 from archipelago_logging import CallbackSink, EventLogger
-from orchestrator.control_client import ControlClient
-from orchestrator.control_server import ControlServer
-from orchestrator.topology import build_topology
+from orchestrator.control.client import ControlClient
+from orchestrator.control.server import ControlServer
+from orchestrator.migration.topology import build_topology
 
 
 @pytest.fixture

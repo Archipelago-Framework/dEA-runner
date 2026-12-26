@@ -8,11 +8,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from orchestrator.backends import MASTER_CONTAINER_NAME_ENV
-from orchestrator.config import RUN_CONFIG_ENV
+from orchestrator.docker_backend import MASTER_CONTAINER_NAME_ENV
+from orchestrator.config import RUN_CONFIG_ENV, RunConfig
 from orchestrator.settings import ServiceSettings
-
-from .state import Run
 
 DOCKER_SOCKET = "/var/run/docker.sock"
 
@@ -31,25 +29,24 @@ def started_at(container: Any) -> float:
         return time.time()
 
 
-def create_master(docker: Any, settings: ServiceSettings, run: Run) -> Any:
+def create_master(docker: Any, settings: ServiceSettings, run_id: str, request: str, config: RunConfig) -> Any:
     """Start the run's master container, on the service's own networks."""
-    assert run.config is not None
-    name = master_container_name(run.run_id)
+    name = master_container_name(run_id)
     options: dict[str, Any] = {
         "command": ["python", "-m", "orchestrator.master"],
         "name": name,
         "environment": {
             **settings.to_env(),
-            RUN_CONFIG_ENV: run.config.model_dump_json(),
+            RUN_CONFIG_ENV: config.model_dump_json(),
             MASTER_CONTAINER_NAME_ENV: name,
             "PYTHONUNBUFFERED": "1",
         },
         "labels": {
             "app": "archipelago",
             "component": "master",
-            "archipelago.run_id": run.run_id,
-            "archipelago.request": run.request,
-            "archipelago.num_islands": str(run.num_islands),
+            "archipelago.run_id": run_id,
+            "archipelago.request": request,
+            "archipelago.num_islands": str(config.num_islands),
         },
         "volumes": {DOCKER_SOCKET: {"bind": DOCKER_SOCKET, "mode": "rw"}},
     }
@@ -81,11 +78,11 @@ def _own_container(docker: Any) -> Any | None:
         return None
 
 
-def master_failure(run: Run) -> str:
+def master_failure(container: Any) -> str:
     """Why a master stopped without ending its stream: its exit code and last line."""
     try:
-        code = run.container.attrs.get("State", {}).get("ExitCode")
-        lines = run.container.logs(tail=20).decode("utf-8", errors="replace").strip().splitlines()
+        code = container.attrs.get("State", {}).get("ExitCode")
+        lines = container.logs(tail=20).decode("utf-8", errors="replace").strip().splitlines()
     except Exception:
         return "the run's master container disappeared before ending the run's stream"
     last = lines[-1].strip() if lines else ""

@@ -5,14 +5,14 @@ import numpy as np
 
 from algorithms.base import Individual
 from archipelago_logging import CallbackSink, new_run_id
-from orchestrator import island_runner
+from orchestrator import island
 from orchestrator.config import MigrationConfig, RunConfig
 from orchestrator.settings import ServiceSettings
 
 
 def test_migration_receipt_records_the_leader_immediately_before_each_delivery(monkeypatch, captured_lines):
     monkeypatch.setattr(
-        island_runner,
+        island,
         "RedisStreamWriter",
         lambda *_args, **_kwargs: CallbackSink(captured_lines.append),
     )
@@ -27,7 +27,7 @@ def test_migration_receipt_records_the_leader_immediately_before_each_delivery(m
         evaluation_budget=200,
         migration=MigrationConfig(num_migrants=1, replacement="worst"),
     )
-    runner = island_runner.IslandRunner(config, ServiceSettings(), 0, config.run_id)
+    runner = island.IslandRunner(config, ServiceSettings(), 0, config.run_id)
     population = runner.ctx.evaluate_all(Individual(np.full(2, point)) for point in (2.0, 3.0, 4.0))
     original_leader = population[0].individual_id
     deliveries = [

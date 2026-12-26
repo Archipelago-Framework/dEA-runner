@@ -7,13 +7,13 @@ import pytest
 
 from algorithms.base import Individual
 from benchmarks.registry import create_problem
-from orchestrator.migration import (
+from orchestrator.migration.policies import (
     REPLACEMENT_POLICIES,
     SELECTION_POLICIES,
     choose_replacements,
     select_migrants,
 )
-from orchestrator.topology import TOPOLOGIES, build_topology, describe_topology
+from orchestrator.migration.topology import TOPOLOGIES, build_topology, describe_topology
 
 from .instances import KNAPSACK_INSTANCE
 

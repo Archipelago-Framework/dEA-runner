@@ -202,7 +202,7 @@ def test_a_broker_stall_slows_the_run_and_loses_nothing(broker):
 
 def test_islands_whose_broker_goes_silent_fail_the_run_with_the_reason(broker, monkeypatch):
     """The islands' Redis stays silent past stall_seconds; the master's does not."""
-    from orchestrator.backends import DockerBackend
+    from orchestrator.docker_backend import DockerBackend
 
     proxy = _FreezableProxy(broker.port)
     original = DockerBackend.launch
