@@ -6,6 +6,9 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
+import docker
+import docker.errors
+
 from ..config import ISLAND_CONFIG_ENV
 from ..settings import ServiceSettings
 
@@ -42,11 +45,6 @@ class DockerBackend:
 
     def __init__(self, *, run_id: str, settings: ServiceSettings) -> None:
         try:
-            import docker
-        except ImportError as exc:
-            raise DockerUnavailable("the `docker` Python SDK is not installed; `pip install docker`") from exc
-
-        try:
             self.client = docker.from_env()
             self.client.ping()
         except Exception as exc:
@@ -73,8 +71,6 @@ class DockerBackend:
 
     def prepare(self) -> None:
         """Check the island image exists, then make the run's network ready."""
-        import docker.errors
-
         try:
             self.client.images.get(self.image)
         except docker.errors.ImageNotFound:
@@ -190,21 +186,24 @@ class DockerBackend:
         for island_id, container in self._containers.items():
             try:
                 container.reload()
-                if container.attrs.get("State", {}).get("Running"):
-                    result.append(island_id)
-            except Exception:
+            except docker.errors.NotFound:
                 continue
+            except OSError:
+                # Every Docker API and connection error is an OSError.
+                # An unanswered question must not count as an exit, or the run would end with live islands.
+                result.append(island_id)
+                continue
+            if container.attrs.get("State", {}).get("Running"):
+                result.append(island_id)
         return result
 
     def signal_all(self, signal: str = "SIGTERM") -> None:
         """Send a signal to every island container still running, without waiting."""
         for container in self._containers.values():
             try:
-                container.reload()
-                if container.attrs.get("State", {}).get("Running"):
-                    container.kill(signal=signal)
-            except Exception:
-                pass
+                container.kill(signal=signal)
+            except OSError:
+                pass  # it has exited, or Docker didn't answer and the island hears the stop on its next heartbeat
 
     def kill(self, island_ids: list[int]) -> None:
         """Kill these islands' containers now."""
