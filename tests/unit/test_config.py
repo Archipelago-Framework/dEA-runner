@@ -45,6 +45,19 @@ def test_nested_operator_params_are_validated():
         RunConfig(**_base(benchmark_params={"dimensionn": 10}))
 
 
+@pytest.mark.parametrize(
+    "migration",
+    [
+        {"topology": "random", "topology_params": {"degre": 3}},
+        {"selection": "tournament", "selection_params": {"tournament": 5}},
+        {"replacement": "similar", "replacement_params": {"candidates": 5}},
+    ],
+)
+def test_misspelled_migration_params_are_rejected(migration):
+    with pytest.raises(ValidationError, match="unknown (topology|selection|replacement)_params"):
+        RunConfig(**_base(migration={"interval": 5, **migration}))
+
+
 def test_the_island_count_is_fixed_to_the_project_range():
     for outside in (3, 7):
         with pytest.raises(ValidationError, match="num_islands"):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -178,6 +179,17 @@ class RunConfig(_Base):
                 raise ValueError(f"unknown migrant selection policy {self.migration.selection!r}; available: {sorted(SELECTION_POLICIES)}")
             if self.migration.replacement.lower() not in REPLACEMENT_POLICIES:
                 raise ValueError(f"unknown migrant replacement policy {self.migration.replacement!r}; available: {sorted(REPLACEMENT_POLICIES)}")
+            for field, name, functions in (
+                ("topology_params", self.migration.topology, TOPOLOGIES),
+                ("selection_params", self.migration.selection, SELECTION_POLICIES),
+                ("replacement_params", self.migration.replacement, REPLACEMENT_POLICIES),
+            ):
+                # The options are the arguments with a default; the rest are supplied by the runner.
+                arguments = inspect.signature(functions[name.lower()]).parameters.values()
+                accepted = {argument.name for argument in arguments if argument.default is not inspect.Parameter.empty}
+                unknown = sorted(set(getattr(self.migration, field)) - accepted)
+                if unknown:
+                    raise ValueError(f"unknown {field} for {name!r}: {unknown}; accepted: {sorted(accepted)}")
             topology = build_topology(self.migration.topology, self.num_islands, **self.migration.topology_params)
             if self.migration.topology.lower() == "torus" and all(len(neighbours) <= 2 for neighbours in topology.values()):
                 rows = self.migration.topology_params.get("rows")

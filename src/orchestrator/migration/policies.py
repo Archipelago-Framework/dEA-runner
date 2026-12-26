@@ -13,15 +13,15 @@ def _order_by_fitness(population: Sequence[Individual], problem: Problem) -> np.
     return np.argsort(-fitnesses if problem.maximising else fitnesses)
 
 
-def _select_best(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
+def _select_best(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem) -> list[int]:
     return [int(index) for index in _order_by_fitness(population, problem)[:count]]
 
 
-def _select_worst(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
+def _select_worst(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem) -> list[int]:
     return [int(index) for index in _order_by_fitness(population, problem)[-count:]]
 
 
-def _select_random(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
+def _select_random(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem) -> list[int]:
     size = min(count, len(population))
     return [int(index) for index in rng.choice(len(population), size=size, replace=False)]
 
@@ -32,7 +32,6 @@ def _select_tournament(
     rng: np.random.Generator,
     problem: Problem,
     tournament_size: int = 3,
-    **_: Any,
 ) -> list[int]:
     chosen: list[int] = []
     available = list(range(len(population)))
@@ -47,7 +46,7 @@ def _select_tournament(
     return chosen
 
 
-def _select_roulette(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem, **_: Any) -> list[int]:
+def _select_roulette(population: Sequence[Individual], count: int, rng: np.random.Generator, problem: Problem) -> list[int]:
     order = _order_by_fitness(population, problem)
     weights = np.empty(len(population), dtype=float)
     weights[order] = np.arange(len(population), 0, -1, dtype=float)
@@ -63,7 +62,6 @@ def _select_diverse(
     rng: np.random.Generator,
     problem: Problem,
     candidate_pool: int = 5,
-    **_: Any,
 ) -> list[int]:
     order = _order_by_fitness(population, problem)
     pool = [int(index) for index in order[: max(count, min(len(population), count * candidate_pool))]]
@@ -116,7 +114,6 @@ def _replace_worst(
     incoming: Sequence[Individual],
     rng: np.random.Generator,
     problem: Problem,
-    **_: Any,
 ) -> list[int]:
     return [int(index) for index in _order_by_fitness(population, problem)[-len(incoming) :]]
 
@@ -126,7 +123,6 @@ def _replace_random(
     incoming: Sequence[Individual],
     rng: np.random.Generator,
     problem: Problem,
-    **_: Any,
 ) -> list[int]:
     size = min(len(incoming), len(population))
     return [int(index) for index in rng.choice(len(population), size=size, replace=False)]
@@ -139,7 +135,6 @@ def _replace_similar(
     rng: np.random.Generator,
     problem: Problem,
     candidate_pool: int = 10,
-    **_: Any,
 ) -> list[int]:
     try:
         incoming_genomes = np.array([np.asarray(ind.genome, dtype=float) for ind in incoming])
@@ -173,7 +168,6 @@ def _replace_none(
     incoming: Sequence[Individual],
     rng: np.random.Generator,
     problem: Problem,
-    **_: Any,
 ) -> list[int]:
     return []
 

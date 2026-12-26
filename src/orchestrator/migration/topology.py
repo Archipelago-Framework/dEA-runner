@@ -12,14 +12,14 @@ def _validate(count: int) -> None:
         raise ValueError(f"num_islands must be at least 1, got {count}")
 
 
-def ring(count: int, **_: Any) -> Topology:
+def ring(count: int) -> Topology:
     _validate(count)
     if count == 1:
         return {0: []}
     return {island: [(island + 1) % count] for island in range(count)}
 
 
-def bidirectional_ring(count: int, **_: Any) -> Topology:
+def bidirectional_ring(count: int) -> Topology:
     _validate(count)
     if count == 1:
         return {0: []}
@@ -28,12 +28,12 @@ def bidirectional_ring(count: int, **_: Any) -> Topology:
     return {island: [(island - 1) % count, (island + 1) % count] for island in range(count)}
 
 
-def fully_connected(count: int, **_: Any) -> Topology:
+def fully_connected(count: int) -> Topology:
     _validate(count)
     return {island: [other for other in range(count) if other != island] for island in range(count)}
 
 
-def star(count: int, hub: int = 0, **_: Any) -> Topology:
+def star(count: int, hub: int = 0) -> Topology:
     _validate(count)
     if not 0 <= hub < count:
         raise ValueError(f"star hub {hub} is not a valid island id for {count} islands")
@@ -46,7 +46,7 @@ def star(count: int, hub: int = 0, **_: Any) -> Topology:
     return topology
 
 
-def random_graph(count: int, degree: int = 2, seed: int = 0, **_: Any) -> Topology:
+def random_graph(count: int, degree: int = 2, seed: int = 0) -> Topology:
     _validate(count)
     if degree < 0:
         raise ValueError("random topology degree must be non-negative")
@@ -63,7 +63,7 @@ def random_graph(count: int, degree: int = 2, seed: int = 0, **_: Any) -> Topolo
     return topology
 
 
-def torus(count: int, rows: int | None = None, **_: Any) -> Topology:
+def torus(count: int, rows: int | None = None) -> Topology:
     _validate(count)
     if rows is None:
         rows = max(
@@ -89,7 +89,7 @@ def torus(count: int, rows: int | None = None, **_: Any) -> Topology:
 
 
 # A bidirectional ring without the wrap-around.
-def lattice(count: int, **_: Any) -> Topology:
+def lattice(count: int) -> Topology:
     _validate(count)
     topology: Topology = {}
     for island in range(count):
