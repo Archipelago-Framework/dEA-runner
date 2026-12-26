@@ -43,9 +43,7 @@ class MigrationConfig(_Base):
         default="ring",
         description="Neighbourhood structure: ring, bidirectional_ring, fully_connected, star, random, torus, or lattice. See orchestrator/topology.py.",
     )
-    topology_params: dict[str, Any] = Field(
-        default_factory=dict, description="Topology-specific options, e.g. {'degree': 2} for random."
-    )
+    topology_params: dict[str, Any] = Field(default_factory=dict, description="Topology-specific options, e.g. {'degree': 2} for random.")
     interval: int = Field(
         default=10,
         ge=1,
@@ -170,7 +168,6 @@ class RunConfig(_Base):
     migration: MigrationConfig = Field(default_factory=MigrationConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
-
     @field_validator("run_id")
     @classmethod
     def _run_id_shape(cls, run_id: str) -> str:
@@ -180,62 +177,37 @@ class RunConfig(_Base):
     @model_validator(mode="after")
     def _validate(self) -> "RunConfig":
         from algorithms.registry import accepted_parameters, algorithm_class, check_compatible
-        from benchmarks.registry import (
-            _accepted_parameters as accepted_benchmark_parameters,
-        )
-        from benchmarks.registry import _REGISTRY as BENCHMARK_REGISTRY
+        from benchmarks.registry import accepted_parameters as accepted_benchmark_parameters
         from benchmarks.registry import available_benchmarks, benchmark_domain
         from orchestrator.migration import REPLACEMENT_POLICIES, SELECTION_POLICIES
         from orchestrator.topology import TOPOLOGIES, build_topology
 
         algorithm_class(self.algorithm)
         if self.benchmark.lower() not in available_benchmarks():
-            raise ValueError(
-                f"unknown benchmark {self.benchmark!r}; available: {sorted(available_benchmarks())}"
-            )
+            raise ValueError(f"unknown benchmark {self.benchmark!r}; available: {sorted(available_benchmarks())}")
         check_compatible(self.algorithm, benchmark_domain(self.benchmark))
 
-        unknown_algorithm = sorted(set(self.algorithm_params) - accepted_parameters(self.algorithm))
+        accepted_algorithm = accepted_parameters(self.algorithm)
+        unknown_algorithm = sorted(set(self.algorithm_params) - accepted_algorithm)
         if unknown_algorithm:
-            raise ValueError(
-                f"unknown algorithm_params for {self.algorithm!r}: {unknown_algorithm}; "
-                f"accepted: {sorted(accepted_parameters(self.algorithm))}"
-            )
-        accepted_benchmark = accepted_benchmark_parameters(BENCHMARK_REGISTRY[self.benchmark.lower()])
+            raise ValueError(f"unknown algorithm_params for {self.algorithm!r}: {unknown_algorithm}; accepted: {sorted(accepted_algorithm)}")
+        accepted_benchmark = accepted_benchmark_parameters(self.benchmark)
         if accepted_benchmark is not None:
             unknown_benchmark = sorted(set(self.benchmark_params) - accepted_benchmark)
             if unknown_benchmark:
-                raise ValueError(
-                    f"unknown benchmark_params for {self.benchmark!r}: {unknown_benchmark}; "
-                    f"accepted: {sorted(accepted_benchmark)}"
-                )
+                raise ValueError(f"unknown benchmark_params for {self.benchmark!r}: {unknown_benchmark}; accepted: {sorted(accepted_benchmark)}")
 
         if self.migration.enabled:
             if self.migration.topology.lower() not in TOPOLOGIES:
-                raise ValueError(
-                    f"unknown migration topology {self.migration.topology!r}; "
-                    f"available: {sorted(TOPOLOGIES)}"
-                )
+                raise ValueError(f"unknown migration topology {self.migration.topology!r}; available: {sorted(TOPOLOGIES)}")
             if self.migration.selection.lower() not in SELECTION_POLICIES:
-                raise ValueError(
-                    f"unknown migrant selection policy {self.migration.selection!r}; "
-                    f"available: {sorted(SELECTION_POLICIES)}"
-                )
+                raise ValueError(f"unknown migrant selection policy {self.migration.selection!r}; available: {sorted(SELECTION_POLICIES)}")
             if self.migration.replacement.lower() not in REPLACEMENT_POLICIES:
-                raise ValueError(
-                    f"unknown migrant replacement policy {self.migration.replacement!r}; "
-                    f"available: {sorted(REPLACEMENT_POLICIES)}"
-                )
-            topology = build_topology(
-                self.migration.topology, self.num_islands, **self.migration.topology_params
-            )
-            if self.migration.topology.lower() == "torus" and all(
-                len(neighbours) <= 2 for neighbours in topology.values()
-            ):
+                raise ValueError(f"unknown migrant replacement policy {self.migration.replacement!r}; available: {sorted(REPLACEMENT_POLICIES)}")
+            topology = build_topology(self.migration.topology, self.num_islands, **self.migration.topology_params)
+            if self.migration.topology.lower() == "torus" and all(len(neighbours) <= 2 for neighbours in topology.values()):
                 rows = self.migration.topology_params.get("rows")
-                grid = f"{self.num_islands} islands" + (
-                    f" in {rows} row{'s' if rows != 1 else ''}" if rows else ""
-                )
+                grid = f"{self.num_islands} islands" + (f" in {rows} row{'s' if rows != 1 else ''}" if rows else "")
                 raise ValueError(
                     f"a torus of {grid} gives every island only two neighbours, which makes it "
                     "identical to bidirectional_ring, so the log would record a torus that "
@@ -261,26 +233,27 @@ class RunConfig(_Base):
 
         return self
 
-
     def offspring_multiplier(self) -> float:
-        """Evaluations."""
+        from algorithms.es import DEFAULT_OFFSPRING_PER_PARENT
+
         if self.algorithm.lower() != "es":
             return 1.0
-        return float(self.algorithm_params.get("offspring_per_parent", 7))
+        return float(self.algorithm_params.get("offspring_per_parent", DEFAULT_OFFSPRING_PER_PARENT))
 
     def budget_per_island(self) -> int:
         """This island's hard evaluation ceiling: the budget split evenly."""
         return max(1, self.evaluation_budget // self.num_islands)
 
     def minimum_population_size(self) -> int:
-        """Smallest population the chosen algorithm can actually run with."""
+        from algorithms.de import minimum_population_size
+
         minimum = 4
         if self.algorithm.lower() == "de":
-            minimum = 6 if "/2" in str(self.algorithm_params.get("strategy", "rand/1")) else 4
+            minimum = minimum_population_size(str(self.algorithm_params.get("strategy", "rand/1")))
         tournament = self.algorithm_params.get("tournament_size")
         if tournament:
             minimum = max(minimum, int(tournament))
-        return max(2, minimum)
+        return minimum
 
     def resolved_population_size(self) -> int:
         """The per-island population actually used."""
@@ -319,10 +292,7 @@ class RunConfig(_Base):
             "projected_total_evaluations": projected_total,
             "max_generations": self.termination.max_generations,
             "stagnation_generations": self.termination.stagnation_generations,
-            "note": (
-                "Stagnation normally ends a run before the budget does, so the actual total "
-                "is typically below the projection."
-            ),
+            "note": ("Stagnation normally ends a run before the budget does, so the actual total is typically below the projection."),
         }
 
     def resolved(self) -> dict[str, Any]:

@@ -89,8 +89,7 @@ class GeneticProgramming(Algorithm):
         total_rate = crossover_rate + subtree_mutation_rate + point_mutation_rate + hoist_mutation_rate
         if total_rate > 1.0 + 1e-9:
             raise ValueError(
-                f"GP operator probabilities sum to {total_rate:.3f}, which exceeds 1.0; "
-                "they are applied as a mutually exclusive choice per offspring"
+                f"GP operator probabilities sum to {total_rate:.3f}, which exceeds 1.0; they are applied as a mutually exclusive choice per offspring"
             )
 
         self.function_names = names
@@ -129,7 +128,6 @@ class GeneticProgramming(Algorithm):
             "elitism": self.elitism,
         }
 
-
     def genome_for_log(self, individual: Individual) -> Any:
         """The canonical prefix string: this tree's location signature."""
         return canonical(individual.genome.root)
@@ -144,7 +142,6 @@ class GeneticProgramming(Algorithm):
                 corrections.append((index, value))
         return corrections or None
 
-
     def _random_terminal(self) -> Node:
         if self.rng.random() < self.terminal_constant_probability or not self.variables:
             return Node("const", (), float(self.rng.uniform(*self.constant_range)))
@@ -157,9 +154,7 @@ class GeneticProgramming(Algorithm):
         """Koza's ``full`` and ``grow`` tree builders."""
         if max_depth <= 0:
             return self._random_terminal()
-        if not full and self.rng.random() < len(self.variables) / (
-            len(self.variables) + len(self.function_names) + 1
-        ):
+        if not full and self.rng.random() < len(self.variables) / (len(self.variables) + len(self.function_names) + 1):
             return self._random_terminal()
         symbol = self._random_function()
         arity = PRIMITIVES[symbol].arity
@@ -175,7 +170,6 @@ class GeneticProgramming(Algorithm):
     def _make(self, root: Node) -> _CompiledTree:
         return _CompiledTree(root, self.variables)
 
-
     def _select_node_index(self, root: Node) -> int:
         """Pick a crossover/mutation point, biased toward internal nodes."""
         nodes = list(iter_nodes(root))
@@ -184,7 +178,6 @@ class GeneticProgramming(Algorithm):
         if internal and (self.rng.random() < self.internal_node_bias or not terminal):
             return internal[int(self.rng.integers(0, len(internal)))]
         return terminal[int(self.rng.integers(0, len(terminal)))]
-
 
     def _subtree_crossover(self, parent_a: Node, parent_b: Node) -> Node:
         """Swap a randomly chosen subtree of ``parent_b`` into ``parent_a``."""
@@ -220,7 +213,6 @@ class GeneticProgramming(Algorithm):
             return parent
         return nodes[int(self.rng.integers(1, len(nodes)))]
 
-
     def initialize(self, population_size: int) -> list[Individual]:
         """Build and evaluate the initial population of trees."""
         return self.ctx.evaluate_all(
@@ -236,9 +228,7 @@ class GeneticProgramming(Algorithm):
         raw = np.fromiter((ind.fitness for ind in population), dtype=float, count=len(population))
         if self.parsimony_coefficient == 0.0:
             return raw
-        sizes = np.fromiter(
-            (size(ind.genome.root) for ind in population), dtype=float, count=len(population)
-        )
+        sizes = np.fromiter((size(ind.genome.root) for ind in population), dtype=float, count=len(population))
         penalty = self.parsimony_coefficient * sizes
         return raw - penalty if self.problem.maximising else raw + penalty
 
@@ -246,15 +236,11 @@ class GeneticProgramming(Algorithm):
         """Advance one generation of subtree crossover and mutation."""
         population_size = len(population)
         selection_fitnesses = self._selection_fitnesses(population)
-        order = np.argsort(
-            -selection_fitnesses if self.problem.maximising else selection_fitnesses
-        )
+        order = np.argsort(-selection_fitnesses if self.problem.maximising else selection_fitnesses)
         elites = [population[index] for index in order[: self.elitism]]
 
         needed = population_size - len(elites)
-        parents = tournament_selection(
-            selection_fitnesses, self.tournament_size, self.rng, self.problem.maximising, needed * 2
-        )
+        parents = tournament_selection(selection_fitnesses, self.tournament_size, self.rng, self.problem.maximising, needed * 2)
 
         offspring: list[Individual] = []
         for index in range(needed):
@@ -274,13 +260,7 @@ class GeneticProgramming(Algorithm):
                 root = self._point_mutation(first.genome.root)
                 operator = Operator.MUTATION.value
                 parent_ids = [first.individual_id]
-            elif (
-                draw
-                < self.crossover_rate
-                + self.subtree_mutation_rate
-                + self.point_mutation_rate
-                + self.hoist_mutation_rate
-            ):
+            elif draw < self.crossover_rate + self.subtree_mutation_rate + self.point_mutation_rate + self.hoist_mutation_rate:
                 root = self._hoist_mutation(first.genome.root)
                 operator = Operator.MUTATION.value
                 parent_ids = [first.individual_id]
@@ -294,12 +274,9 @@ class GeneticProgramming(Algorithm):
                 operator = Operator.CLONE.value
                 parent_ids = [first.individual_id]
 
-            offspring.append(
-                TreeIndividual(genome=self._make(root), parent_ids=parent_ids, operator=operator)
-            )
+            offspring.append(TreeIndividual(genome=self._make(root), parent_ids=parent_ids, operator=operator))
 
         return elites + self.ctx.evaluate_all(offspring)
-
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
         """Spread of fitness values; trees have no cheap metric distance."""

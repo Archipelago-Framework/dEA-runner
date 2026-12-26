@@ -62,6 +62,7 @@ def _att(a: np.ndarray, b: np.ndarray) -> float:
 
 def _geo(a: np.ndarray, b: np.ndarray) -> float:
     """TSPLIB geographical distance on a sphere of radius 6378.388 km."""
+
     def to_radians(value: float) -> float:
         """TSPLIB GEO convention: degrees and minutes, not decimal degrees."""
         degrees = int(value)
@@ -93,10 +94,7 @@ _DISTANCE_FUNCTIONS = {
 def _matrix_from_coordinates(coordinates: np.ndarray, edge_weight_type: str) -> np.ndarray:
     distance = _DISTANCE_FUNCTIONS.get(edge_weight_type.upper())
     if distance is None:
-        raise ValueError(
-            f"unsupported EDGE_WEIGHT_TYPE {edge_weight_type!r}; "
-            f"supported: {sorted(_DISTANCE_FUNCTIONS)}"
-        )
+        raise ValueError(f"unsupported EDGE_WEIGHT_TYPE {edge_weight_type!r}; supported: {sorted(_DISTANCE_FUNCTIONS)}")
     count = coordinates.shape[0]
     matrix = np.zeros((count, count), dtype=float)
     for i in range(count):
@@ -190,9 +188,7 @@ def load_tsplib_file(path: str | Path) -> TSPInstance:
             raise ValueError(f"{path}: NODE_COORD_SECTION is not a multiple of 3 tokens")
         coordinates = np.array(numbers, dtype=float).reshape(-1, 3)[:, 1:]
         if coordinates.shape[0] != count:
-            raise ValueError(
-                f"{path}: DIMENSION is {count} but {coordinates.shape[0]} coordinate rows were read"
-            )
+            raise ValueError(f"{path}: DIMENSION is {count} but {coordinates.shape[0]} coordinate rows were read")
         matrix = _matrix_from_coordinates(coordinates, edge_weight_type)
     elif weight_tokens:
         coordinates = None

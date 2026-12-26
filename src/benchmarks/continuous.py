@@ -156,9 +156,7 @@ def _load_rotation_matrix(path: str, dimension: int) -> np.ndarray:
     values = np.loadtxt(path).astype(float)
     expected = dimension * dimension
     if values.size < expected:
-        raise ValueError(
-            f"{path}: holds {values.size} values, too few for a {dimension}x{dimension} matrix"
-        )
+        raise ValueError(f"{path}: holds {values.size} values, too few for a {dimension}x{dimension} matrix")
     matrix = values.ravel()[:expected].reshape(dimension, dimension)
 
     error = float(np.max(np.abs(matrix @ matrix.T - np.eye(dimension))))
@@ -191,9 +189,7 @@ class ShiftedRotated(ContinuousProblem):
     ) -> None:
         key = function.lower()
         if key not in CONTINUOUS_FUNCTIONS:
-            raise ValueError(
-                f"unknown base function {function!r}; available: {sorted(CONTINUOUS_FUNCTIONS)}"
-            )
+            raise ValueError(f"unknown base function {function!r}; available: {sorted(CONTINUOUS_FUNCTIONS)}")
         base = CONTINUOUS_FUNCTIONS[key](dimension=dimension)
 
         if lower is not None and upper is not None:
@@ -239,11 +235,7 @@ class ShiftedRotated(ContinuousProblem):
             shift = np.zeros(dimension, dtype=float)
         self.shift = shift
 
-        self.rotation = (
-            _load_rotation_matrix(rotation_file, dimension)
-            if rotation_file
-            else np.eye(dimension)
-        )
+        self.rotation = _load_rotation_matrix(rotation_file, dimension) if rotation_file else np.eye(dimension)
 
     def evaluate(self, genome: np.ndarray) -> ProblemEvaluation:
         """Score one point through the shift and rotation."""

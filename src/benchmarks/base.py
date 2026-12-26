@@ -74,7 +74,6 @@ class Problem(ABC):
     def __init__(self, **params: Any) -> None:
         self.params: dict[str, Any] = dict(params)
 
-
     @abstractmethod
     def evaluate(self, genome: Any) -> ProblemEvaluation:
         """Evaluate one candidate solution."""
@@ -82,7 +81,6 @@ class Problem(ABC):
     @abstractmethod
     def random_solution(self, rng: np.random.Generator) -> Any:
         """Sample one uniformly random legal point in the search space."""
-
 
     def is_better(self, a: float, b: float) -> bool:
         """``True`` if fitness ``a`` is strictly better than ``b``."""
@@ -216,10 +214,7 @@ class RegressionProblem(Problem):
 
     def random_solution(self, rng: np.random.Generator) -> Any:
         """Unused: GP builds its own trees rather than sampling genomes."""
-        raise NotImplementedError(
-            "tree initialisation belongs to the GP algorithm (ramped half-and-half), "
-            "not to the benchmark"
-        )
+        raise NotImplementedError("tree initialisation belongs to the GP algorithm (ramped half-and-half), not to the benchmark")
 
     def describe(self) -> dict[str, Any]:
         """Instance facts recorded in island_start.benchmark_params."""

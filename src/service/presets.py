@@ -114,9 +114,7 @@ class Preset:
         for key, value in overrides.items():
             _check_override(key, value)
         document = copy.deepcopy(self.document)
-        if overrides.get("migration.topology", self.defaults["migration.topology"]) != self.defaults[
-            "migration.topology"
-        ]:
+        if overrides.get("migration.topology", self.defaults["migration.topology"]) != self.defaults["migration.topology"]:
             # The preset's topology parameters (a star's hub, say) belong to its own topology.
             document.get("migration", {}).pop("topology_params", None)
         for key, value in overrides.items():
@@ -143,9 +141,7 @@ def _load_preset(path: Path) -> Preset:
     if not isinstance(document, dict):
         raise ValueError(f"{path}: a preset must be a YAML mapping")
     config = RunConfig.model_validate({**document, "run_id": _PLACEHOLDER_RUN_ID})
-    defaults = {
-        key: _get_path(config, key) for key, rule in OVERRIDES.items() if not rule.get("optional")
-    }
+    defaults = {key: _get_path(config, key) for key, rule in OVERRIDES.items() if not rule.get("optional")}
     return Preset(
         name=path.stem,
         document=document,

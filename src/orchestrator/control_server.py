@@ -75,30 +75,22 @@ class ControlServer:
         self.max_pending = max_pending_per_island
         self.fanout = fanout
         self.evaluation_budget = evaluation_budget
-        self._rngs = {
-            island: random.Random(seed_for_broker(seed, island)) for island in topology
-        }
+        self._rngs = {island: random.Random(seed_for_broker(seed, island)) for island in topology}
 
         self._lock = threading.RLock()
         self._migration_ids = MigrationIdMinter()
-        self._pending: dict[int, list[PendingMigration]] = {
-            island: [] for island in range(len(topology))
-        }
+        self._pending: dict[int, list[PendingMigration]] = {island: [] for island in range(len(topology))}
         self._round_robin: dict[int, int] = {island: 0 for island in topology}
-        self.islands: dict[int, IslandStatus] = {
-            island: IslandStatus(island_id=island) for island in topology
-        }
+        self.islands: dict[int, IslandStatus] = {island: IslandStatus(island_id=island) for island in topology}
         self.stop_requested = threading.Event()
 
         self._server: socketserver.ThreadingTCPServer | None = None
         self._server_thread: threading.Thread | None = None
-        self._shutdown = threading.Event()
         self._host = host
         self._port = port
 
         self.total_migration_events = 0
         self.total_migrants = 0
-
 
     @property
     def address(self) -> tuple[str, int]:
@@ -132,26 +124,20 @@ class ControlServer:
             daemon_threads = True
 
         self._server = Server((self._host, self._port), Handler)
-        self._server_thread = threading.Thread(
-            target=self._server.serve_forever, name="archipelago-control", daemon=True
-        )
+        self._server_thread = threading.Thread(target=self._server.serve_forever, name="archipelago-control", daemon=True)
         self._server_thread.start()
 
         return self.address
 
     def stop(self, timeout: float = 10.0) -> None:
         """Stop accepting connections and join the server thread."""
-        self._shutdown.set()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
         if self._server_thread is not None:
             self._server_thread.join(timeout=timeout)
 
-
-    def _handle_control(
-        self, handler: socketserver.StreamRequestHandler, island_id: int, hello: dict[str, Any]
-    ) -> None:
+    def _handle_control(self, handler: socketserver.StreamRequestHandler, island_id: int, hello: dict[str, Any]) -> None:
         """Serve one island's request/response control channel."""
         with self._lock:
             status = self.islands.setdefault(island_id, IslandStatus(island_id=island_id))
@@ -194,7 +180,7 @@ class ControlServer:
         if operation == Op.MIGRATE:
             return self._handle_migrate(island_id, message)
         if operation == Op.POLL:
-            return self._handle_poll(island_id, message)
+            return self._handle_poll(island_id)
         if operation == Op.HEARTBEAT:
             with self._lock:
                 status = self.islands[island_id]
@@ -222,7 +208,6 @@ class ControlServer:
                 status.evaluations = int(message.get("evaluations", status.evaluations))
             return {"ok": True}
         return {"ok": False, "error": f"unknown control operation {operation!r}"}
-
 
     def _destinations(self, source_island: int) -> list[int]:
         """Resolve which neighbours receive this island's migrants."""
@@ -286,7 +271,7 @@ class ControlServer:
 
         return {"ok": True, "dispatched": dispatched}
 
-    def _handle_poll(self, island_id: int, message: dict[str, Any]) -> dict[str, Any]:
+    def _handle_poll(self, island_id: int) -> dict[str, Any]:
         """Hand over everything queued for this island, and clear the queue."""
         with self._lock:
             queue = self._pending.get(island_id, [])
@@ -295,25 +280,7 @@ class ControlServer:
 
         queue.sort(key=lambda item: (item.source_island, item.source_generation, item.migration_id))
 
-        return {
-            "ok": True,
-            "deliveries": [
-                {
-                    "migration_id": item.migration_id,
-                    "source_island": item.source_island,
-                    "dest_island": item.dest_island,
-                    "source_generation": item.source_generation,
-                    "dispatched_master_wall": item.dispatched_master_wall,
-                    "source_wall": item.source_wall,
-                    "migrants": item.migrants,
-                    "individual_ids": item.individual_ids,
-                    "fitnesses": item.fitnesses,
-                    "genome_hashes": item.genome_hashes,
-                }
-                for item in queue
-            ],
-        }
-
+        return {"ok": True, "deliveries": [vars(item).copy() for item in queue]}
 
     def summary(self) -> dict[str, Any]:
         """Per-island status for ``run_end.per_island``."""

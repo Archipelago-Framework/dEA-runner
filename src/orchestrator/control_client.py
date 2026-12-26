@@ -50,9 +50,7 @@ class ControlClient:
         while time.monotonic() < deadline and attempt <= self.connect_retries:
             attempt += 1
             try:
-                sock = socket.create_connection(
-                    (self.host, self.port), timeout=self.connect_timeout
-                )
+                sock = socket.create_connection((self.host, self.port), timeout=self.connect_timeout)
                 sock.settimeout(self.request_timeout)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 self._socket = sock
@@ -174,9 +172,7 @@ class ControlClient:
             return []
         return list(response.get("deliveries") or [])
 
-    def heartbeat(
-        self, *, generation: int, evaluations: int, best_fitness: float | None
-    ) -> bool:
+    def heartbeat(self, *, generation: int, evaluations: int, best_fitness: float | None) -> bool:
         """Report progress. Returns ``True`` if the master has asked islands to stop."""
         response = self.call(
             Op.HEARTBEAT,

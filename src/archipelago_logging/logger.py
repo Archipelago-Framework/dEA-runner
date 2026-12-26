@@ -61,7 +61,7 @@ class EventLogger:
 
     @property
     def counts(self) -> dict[str, int]:
-        """Records emitted, by event type. Reported in the run summary."""
+        """Records emitted by event type."""
         return dict(self._counts)
 
     def flush(self) -> None:

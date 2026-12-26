@@ -27,6 +27,9 @@ island = ["numpy", "pydantic", "PyYAML", "redis"]
 where = ["src"]
 namespaces = false
 
+[tool.ruff]
+line-length = 150
+
 [tool.ruff.lint]
 select = ["E7", "E9", "F"]
 
@@ -39,8 +42,4 @@ ignore_names = ["pytestmark"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-q --strict-markers"
-markers = [
-    "slow: end-to-end runs that launch real island containers",
-    "docker: requires a reachable Docker daemon",
-]
+addopts = "-q"

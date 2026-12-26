@@ -5,8 +5,12 @@ __pycache__/
 **/__pycache__/
 *.pyc
 .pytest_cache/
-docs/
+local/
+.ruff_cache/
+build/
+dist/
 tests/
 *.egg-info/
+src/*.egg-info/
 .env
 .env.*

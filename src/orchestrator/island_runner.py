@@ -6,8 +6,6 @@ import dataclasses
 import os
 import socket
 import time
-from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
 
@@ -18,14 +16,14 @@ from archipelago_logging import (
     GenomePolicy,
     IndividualIdMinter,
     TerminationReason,
-    wall_now,
 )
 from benchmarks.registry import create_problem
 
 from .config import RunConfig
 from .control_client import ControlClient
-from .migration import choose_replacements, select_migrants
+from .migration.exchange import dispatch_migrants, integrate_delivery
 from .redis_stream import BrokerError, RedisStreamWriter, ping_broker, stream_key
+from .results import IslandResult, algorithm_summary
 from .seeding import seed_for_island
 from .settings import ServiceSettings
 from .topology import build_topology
@@ -37,27 +35,8 @@ CONTROL_CONNECT_TIMEOUT_SECONDS = 60.0
 __all__ = ["IslandRunner", "IslandResult", "resolve_node_id"]
 
 
-@dataclass
-class IslandResult:
-    """What the island loop returns to whoever launched it."""
-
-    island_id: int
-    termination_reason: str
-    generations_completed: int
-    evaluations_total: int
-    best_fitness: float | None
-    best_genome_hash: str | None
-    best_individual_id: str | None
-    best_genome: Any | None
-    migrations_sent: int
-    migrations_received: int
-    migrants_sent: int
-    migrants_received: int
-    wallclock_seconds: float
-    generations_since_improvement: int = 0
-    algorithm_summary: dict[str, Any] = field(default_factory=dict)
-    control_channel: dict[str, Any] = field(default_factory=dict)
-    error: str | None = None
+def _in_container() -> bool:
+    return os.path.exists("/.dockerenv") or bool(os.environ.get("IN_ARCHIPELAGO_CONTAINER"))
 
 
 def resolve_node_id() -> str:
@@ -66,7 +45,7 @@ def resolve_node_id() -> str:
     if name:
         return name
     hostname = socket.gethostname()
-    if os.path.exists("/.dockerenv") or os.environ.get("IN_ARCHIPELAGO_CONTAINER"):
+    if _in_container():
         return hostname
     return f"{hostname}:{os.getpid()}"
 
@@ -89,10 +68,8 @@ class IslandRunner:
         self.island_id = island_id
         self.run_id = run_id
         self.node_id = resolve_node_id()
-        if container_id is None and (
-            os.path.exists("/.dockerenv") or os.environ.get("IN_ARCHIPELAGO_CONTAINER")
-        ):
-            container_id = os.environ.get("ISLAND_CONTAINER_NAME") or socket.gethostname()
+        if container_id is None and _in_container():
+            container_id = self.node_id
         self.container_id = container_id
 
         self.writer = RedisStreamWriter(
@@ -148,19 +125,11 @@ class IslandRunner:
             algorithm_params.setdefault("total_generations", config.projected_generations())
         self.algorithm: Algorithm = create_algorithm(config.algorithm, self.ctx, algorithm_params)
 
-        topology = build_topology(
-            config.migration.topology, config.num_islands, **config.migration.topology_params
-        )
+        topology = build_topology(config.migration.topology, config.num_islands, **config.migration.topology_params)
         self.neighbours_out = topology.get(island_id, [])
-        self.neighbours_in = [
-            source for source, targets in topology.items() if island_id in targets
-        ]
+        self.neighbours_in = [source for source, targets in topology.items() if island_id in targets]
 
-        self.phase_offset = (
-            int(self.rng.integers(0, config.migration.phase_jitter + 1))
-            if config.migration.phase_jitter > 0
-            else 0
-        )
+        self.phase_offset = int(self.rng.integers(0, config.migration.phase_jitter + 1)) if config.migration.phase_jitter > 0 else 0
 
         self.clock_offset_ns = 0
         self.migrations_sent = 0
@@ -179,7 +148,6 @@ class IslandRunner:
         Safe to call from a signal handler: it only sets a flag, and the loop does the logging.
         """
         self._stop_reason = reason
-
 
     def _connect_control(self) -> int | None:
         """Reach the master, measure the clock offset and report ready; the round trip, if any."""
@@ -238,93 +206,55 @@ class IslandRunner:
             pass  # already in the result
         return result
 
+    def _migration_active(self, generation: int) -> bool:
+        return self.config.migration.enabled and self.control is not None and generation >= 1
 
-    def _migration_active(self) -> bool:
-        """Whether this island participates in migration at all."""
-        if not self.config.migration.enabled or self.control is None:
-            return False
-        return bool(self.neighbours_out or self.neighbours_in)
+    def _migration_due(self, generation: int) -> bool:
+        return (generation + self.phase_offset) % self.config.migration.interval == 0
 
     def _should_send(self, generation: int) -> bool:
         """Send on the configured interval, offset by this island's phase jitter."""
-        if not self._migration_active() or generation < 1 or not self.neighbours_out:
-            return False
-        return ((generation + self.phase_offset) % self.config.migration.interval) == 0
+        return self._migration_active(generation) and bool(self.neighbours_out) and self._migration_due(generation)
 
     def _should_poll(self, generation: int) -> bool:
         """Collect arrivals every generation by default; see MigrationConfig."""
-        if not self._migration_active() or generation < 1:
+        if not self._migration_active(generation) or not self.neighbours_in:
             return False
-        if not self.neighbours_in:
-            return False
-        if self.config.migration.poll_every_generation:
-            return True
-        return ((generation + self.phase_offset) % self.config.migration.interval) == 0
+        return self.config.migration.poll_every_generation or self._migration_due(generation)
 
     def _send_migrants(self, population: list[Individual], generation: int) -> int:
         """Choose emigrants, dispatch them, and emit one ``migration_send``."""
         assert self.control is not None
         policy = self.config.migration
 
-        indices = select_migrants(
-            policy.selection,
-            population,
-            policy.num_migrants,
-            self.rng,
-            self.problem,
-            **policy.selection_params,
-        )
-        if not indices:
+        batch = dispatch_migrants(self.algorithm, policy, self.control, population, generation)
+        if batch is None:
             return 0
 
-        emigrants = [population[index] for index in indices]
-        payloads = [self.algorithm.serialize_migrant(individual) for individual in emigrants]
-        individual_ids = [individual.individual_id for individual in emigrants]
-        fitnesses = [float(individual.fitness) for individual in emigrants]
-        genome_hashes = [
-            self.genome_policy.encode(
-                self.algorithm.genome_encoding, self.algorithm.genome_for_log(individual)
-            ).genome_hash
-            for individual in emigrants
-        ]
-
-        source_wall = wall_now()
-        dispatched = self.control.migrate(
-            migrants=payloads,
-            individual_ids=individual_ids,
-            fitnesses=fitnesses,
-            genome_hashes=genome_hashes,
-            source_generation=generation,
-            source_wall=source_wall,
-        )
-
-        import json
-
-        payload_bytes = len(json.dumps(payloads).encode("utf-8"))
-        for record in dispatched:
+        for record in batch.destinations:
             self.logger.migration_send(
                 generation=generation,
                 migration_id=record["migration_id"],
                 source_island=self.island_id,
                 dest_island=int(record["dest_island"]),
                 source_generation=generation,
-                migrant_individual_ids=individual_ids,
-                migrant_genome_hashes=genome_hashes,
-                migrant_fitnesses=fitnesses,
-                num_migrants=len(emigrants),
+                migrant_individual_ids=batch.individual_ids,
+                migrant_genome_hashes=batch.genome_hashes,
+                migrant_fitnesses=batch.fitnesses,
+                num_migrants=len(batch.indices),
                 topology=policy.topology,
                 selection_policy=policy.selection,
                 migration_interval=policy.interval,
-                payload_bytes=payload_bytes,
+                payload_bytes=batch.payload_bytes,
             )
             self.migrations_sent += 1
-            self.migrants_sent += len(emigrants)
+            self.migrants_sent += len(batch.indices)
 
         if not policy.copy_migrants:
-            for index in sorted(indices, reverse=True):
+            for index in sorted(batch.indices, reverse=True):
                 population.pop(index)
 
-        return len(dispatched)
+        return len(batch.destinations)
 
     def _collect_migrants(self, population: list[Individual], generation: int) -> int:
         """Collect waiting transfers, integrate them, and emit ``migration_arrive``."""
@@ -334,63 +264,14 @@ class IslandRunner:
         received = 0
 
         for delivery in deliveries:
-            incoming: list[Individual] = []
-            for payload, origin_id in zip(
-                delivery.get("migrants") or [], delivery.get("individual_ids") or []
-            ):
-                individual = self.algorithm.deserialize_migrant(payload)
-                individual.origin_island = int(delivery["source_island"])
-                individual.origin_individual_id = origin_id
-                incoming.append(individual)
-
-            if not incoming:
+            count = integrate_delivery(self.algorithm, policy, population, generation, delivery, self.clock_offset_ns)
+            if not count:
                 continue
-
-            pick_best = max if self.problem.maximising else min
-            pre_migration_best = pick_best(population, key=lambda individual: individual.fitness, default=None)
-            incoming = self.ctx.evaluate_all(incoming)
-
-            victims = choose_replacements(
-                policy.replacement,
-                population,
-                incoming,
-                self.rng,
-                self.problem,
-                **policy.replacement_params,
-            )
-            replaced_ids = [population[index].individual_id for index in victims]
-            for position, index in enumerate(victims):
-                population[index] = incoming[position]
-            for individual in incoming[len(victims) :]:
-                population.append(individual)
-
-            latency = None
-            dispatched_at = delivery.get("dispatched_master_wall")
-            if dispatched_at is not None:
-                latency = (wall_now() + self.clock_offset_ns / 1e9) - float(dispatched_at)
-
-            self.logger.migration_arrive(
-                generation=generation,
-                migration_id=delivery["migration_id"],
-                source_island=int(delivery["source_island"]),
-                dest_island=self.island_id,
-                source_generation=int(delivery["source_generation"]),
-                dest_generation=generation,
-                pre_migration_best_individual_id=pre_migration_best.individual_id if pre_migration_best is not None else None,
-                origin_individual_ids=list(delivery.get("individual_ids") or []),
-                arrived_individual_ids=[individual.individual_id for individual in incoming],
-                replaced_individual_ids=replaced_ids,
-                migrant_fitnesses=[float(individual.fitness) for individual in incoming],
-                replacement_policy=policy.replacement,
-                latency_seconds=latency,
-                generational_drift=generation - int(delivery["source_generation"]),
-            )
             self.migrations_received += 1
-            self.migrants_received += len(incoming)
-            received += len(incoming)
+            self.migrants_received += count
+            received += count
 
         return received
-
 
     def _emit_generation_end(
         self,
@@ -400,21 +281,14 @@ class IslandRunner:
         migrants_in: int,
         migrants_out: int,
     ) -> None:
-        fitnesses = np.fromiter(
-            (individual.fitness for individual in population), dtype=float, count=len(population)
-        )
+        fitnesses = np.fromiter((individual.fitness for individual in population), dtype=float, count=len(population))
 
         picker = np.argmax if self.problem.maximising else np.argmin
         best_index = int(picker(fitnesses))
         best = population[best_index]
 
         diversity, metric, sample_size = self.algorithm.diversity(population)
-        hashes = {
-            self.genome_policy.encode(
-                self.algorithm.genome_encoding, self.algorithm.genome_for_log(individual)
-            ).genome_hash
-            for individual in population
-        }
+        hashes = [self.algorithm.genome_hash(individual) for individual in population]
 
         self.logger.generation_end(
             generation=generation,
@@ -425,15 +299,13 @@ class IslandRunner:
             std_fitness=float(np.std(fitnesses)),
             maximising=self.problem.maximising,
             best_individual_id=best.individual_id,
-            best_genome_hash=self.genome_policy.encode(
-                self.algorithm.genome_encoding, self.algorithm.genome_for_log(best)
-            ).genome_hash,
+            best_genome_hash=hashes[best_index],
             best_so_far_fitness=float(self.ctx.best_fitness),
             generations_since_improvement=self._generations_since_improvement,
             diversity=diversity,
             diversity_metric=metric,
             diversity_sample_size=sample_size,
-            unique_genome_hashes=len(hashes),
+            unique_genome_hashes=len(set(hashes)),
             population_size=len(population),
             evaluations_this_generation=self.ctx.evaluations_this_generation,
             evaluations_total=self.ctx.evaluations,
@@ -478,19 +350,16 @@ class IslandRunner:
         value = self.ctx.best_fitness if best is None or best.objective is None else best.objective
         return self.problem.is_better(value, target) or value == target
 
-
     def run(self) -> IslandResult:
         """Run this island to completion, report to the master, and return the result."""
         started = time.monotonic()
         try:
             termination, error = self._evolve(started)
             result = self._result(termination, error, started)
-            self.logger.island_end(**self._island_end_fields(result))
+            self.logger.island_end(**result.end_fields(self.writer.stats))
         except BrokerError as exc:
             # Redis is out of reach: nothing more can be logged, but the master can be told.
-            result = self._result(
-                TerminationReason.ERROR.value, f"{type(exc).__name__}: {exc}", started
-            )
+            result = self._result(TerminationReason.ERROR.value, f"{type(exc).__name__}: {exc}", started)
         return self._report(result)
 
     def _evolve(self, started: float) -> tuple[str, str | None]:
@@ -541,17 +410,12 @@ class IslandRunner:
                 )
 
                 now = time.monotonic()
-                if (
-                    self.control is not None
-                    and now - last_heartbeat >= self.settings.heartbeat_seconds
-                ):
+                if self.control is not None and now - last_heartbeat >= self.settings.heartbeat_seconds:
                     last_heartbeat = now
                     if self.control.heartbeat(
                         generation=generation,
                         evaluations=self.ctx.evaluations,
-                        best_fitness=(
-                            None if not np.isfinite(self.ctx.best_fitness) else float(self.ctx.best_fitness)
-                        ),
+                        best_fitness=(None if not np.isfinite(self.ctx.best_fitness) else float(self.ctx.best_fitness)),
                     ):
                         termination = TerminationReason.ABORTED.value
                         self.logger.diagnostic("master requested shutdown", level="warning")
@@ -602,13 +466,7 @@ class IslandRunner:
             generations_completed=self.ctx.generation,
             evaluations_total=self.ctx.evaluations,
             best_fitness=None if best is None else float(best.fitness),
-            best_genome_hash=(
-                None
-                if best is None
-                else self.genome_policy.encode(
-                    self.algorithm.genome_encoding, self.algorithm.genome_for_log(best)
-                ).genome_hash
-            ),
+            best_genome_hash=None if best is None else self.algorithm.genome_hash(best),
             best_individual_id=None if best is None else best.individual_id,
             best_genome=None if best is None else self.algorithm.best_genome_full(best),
             migrations_sent=self.migrations_sent,
@@ -617,7 +475,7 @@ class IslandRunner:
             migrants_received=self.migrants_received,
             wallclock_seconds=time.monotonic() - started,
             generations_since_improvement=self._generations_since_improvement,
-            algorithm_summary=self._algorithm_summary(self._population),
+            algorithm_summary=algorithm_summary(self.algorithm, self._population),
             control_channel={
                 "control_available": bool(self.control and self.control.available),
                 "failed_control_calls": self.control.failed_calls if self.control else 0,
@@ -625,40 +483,3 @@ class IslandRunner:
             },
             error=error,
         )
-
-    def _island_end_fields(self, result: IslandResult) -> dict[str, Any]:
-        """The ``island_end`` record: the result, plus how the island's writer fared."""
-        fields = dataclasses.asdict(result)
-        fields.pop("island_id")
-        fields.pop("error")
-        fields["generation"] = self.ctx.generation
-        fields["control_channel"] = {
-            **result.control_channel,
-            "broker": {
-                "acknowledged": self.writer.stats.written,
-                "errors": self.writer.stats.errors,
-                "last_error": self.writer.stats.last_error,
-            },
-        }
-        return fields
-
-    def _algorithm_summary(self, population: list[Individual]) -> dict[str, Any]:
-        """Per-algorithm end-of-run facts, where the algorithm offers any."""
-        summary: dict[str, Any] = {}
-        statistics = getattr(self.algorithm, "population_statistics", None)
-        if callable(statistics) and population:
-            try:
-                summary.update(statistics(population))
-            except Exception:
-                pass
-
-        evaluate_test = getattr(self.problem, "evaluate_test", None)
-        best = self.ctx.best_individual
-        if callable(evaluate_test) and best is not None:
-            try:
-                value = evaluate_test(best.genome)
-                if value is not None:
-                    summary["test_error"] = float(value)
-            except Exception:
-                pass
-        return summary

@@ -2,5 +2,5 @@
 
 from __future__ import annotations
 
-HARNESS_VERSION = "0.5.0"
+HARNESS_VERSION = "0.5.1"
 """The Runner's own version, recorded in ``run_start.harness_version``."""

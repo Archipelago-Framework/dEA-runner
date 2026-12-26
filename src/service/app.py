@@ -10,24 +10,23 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
-from fastapi import FastAPI, Path as PathParameter, Request
+from fastapi import FastAPI, Request
+from fastapi import Path as PathParameter
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from archipelago_logging.ids import check_run_id
 from archipelago_logging.version import HARNESS_VERSION
 from orchestrator.settings import ServiceSettings
 
 from .presets import OVERRIDES, PRESETS_DIR, InvalidRequest, canonical_request, load_presets
 from .runs import BrokerUnavailable, Conflict, RunQueue
+from .schemas import EXAMPLE_RUN_ID, ErrorBody, HealthView, PresetsView, RunRequest, RunView
+from .schemas import PresetView as PresetView
 
 __all__ = ["create_app", "RunRequest", "RunView", "ErrorBody"]
-
-_EXAMPLE_RUN_ID = "run-20261031T120000Z-1a2b3c4d"
 
 _DESCRIPTION = """
 The Runner runs island-model evolutionary algorithms for the Archipelago Backend. Each run is a
@@ -40,99 +39,6 @@ Redis stream `run:{run_id}:runner_logs`.
 * Poll `GET /runs/{run_id}` every 2 s; a terminal state (`finished`, `failed`, `cancelled`)
   never changes.
 """
-
-
-class RunRequest(BaseModel):
-    """The body of `POST /runs`: a preset, and at most the published overrides."""
-
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={
-            "examples": [
-                {
-                    "run_id": _EXAMPLE_RUN_ID,
-                    "preset": "DE_Sphere",
-                    "overrides": {"evaluation_budget": 5000,
-                                  "termination.stagnation_generations": 40, "seed": 42},
-                }
-            ]
-        },
-    )
-
-    run_id: str = Field(
-        description="Minted by the backend as run-YYYYMMDDTHHMMSSZ-xxxxxxxx (UTC timestamp, 8 "
-        "lowercase hex digits) and used verbatim in every record, container and the stream key."
-    )
-    preset: str = Field(description="A preset name from GET /presets.")
-    overrides: dict[str, Any] = Field(
-        default={},
-        description="Optional. Dotted keys from GET /presets `overrides`, each within its bounds and "
-        "of the exact JSON type; a key left out takes the preset's default. "
-        "termination.stagnation_generations sets the number of consecutive generations without "
-        "improvement before an island stops; 0 disables stagnation stopping.",
-    )
-
-    @field_validator("run_id")
-    @classmethod
-    def _run_id_shape(cls, run_id: str) -> str:
-        return check_run_id(run_id)
-
-
-class RunView(BaseModel):
-    """A run, as every endpoint about one answers."""
-
-    run_id: str = Field(description="The run's id, as given to POST /runs.", examples=[_EXAMPLE_RUN_ID])
-    state: Literal["queued", "running", "finished", "failed", "cancelled"] = Field(
-        description="queued: waiting for a slot. running: its containers are up and its records "
-        "are streaming. finished: ended normally. failed: ended with an error, or stopped by the "
-        "Runner's time limit. cancelled: cancelled through POST /runs/{run_id}/cancel."
-    )
-    error: str | None = Field(
-        description="Why the run failed, in words fit to show a user; null unless state is failed. "
-        "The same text as the stream's run_end.error.",
-        examples=[None],
-    )
-
-
-class ErrorBody(BaseModel):
-    """Every error response, whatever its status."""
-
-    error: str = Field(description="What went wrong, in words fit to show a user.")
-
-
-class PresetView(BaseModel):
-    """One preset, with its value for every override key."""
-
-    preset: str = Field(description="The name to send as `preset` in POST /runs.", examples=["DE_Sphere"])
-    algorithm: str = Field(description="ga, de, pso, gp or es.", examples=["de"])
-    benchmark: str = Field(description="The problem it solves.", examples=["sphere"])
-    description: str = Field(description="What the preset runs, in a sentence.")
-    defaults: dict[str, Any] = Field(
-        description="The preset's value for every override key that has a default (all but seed), "
-        "including termination.stagnation_generations: consecutive generations without improvement "
-        "before an island stops; 0 disables stagnation stopping.",
-        examples=[{"num_islands": 5, "evaluation_budget": 20000, "target_generations": 60,
-                   "termination.stagnation_generations": 20, "migration.enabled": True,
-                   "migration.topology": "ring", "migration.interval": 5, "migration.num_migrants": 3}]
-    )
-
-
-class PresetsView(BaseModel):
-    """The presets, and every key a request may override with its bounds."""
-
-    overrides: dict[str, dict[str, Any]] = Field(
-        description="Each override key's type (int, bool or choice) and its bounds: min, max, choices; "
-        "a bound with no limit is left out, and optional: true marks a key with no default.",
-        examples=[OVERRIDES],
-    )
-    presets: list[PresetView] = Field(description="Every preset, in name order.")
-
-
-class HealthView(BaseModel):
-    """Whether the Runner can serve runs."""
-
-    status: Literal["ok", "unavailable"] = Field(description="ok, or unavailable when Redis cannot be reached.")
-    error: str | None = Field(default=None, description="Why not; present only when unavailable.")
 
 
 def _error(status: int, message: str) -> JSONResponse:
@@ -163,14 +69,13 @@ def _validation_message(exc: RequestValidationError) -> str:
     return "; ".join(parts) or "the request body is not valid"
 
 
-_RUN_ID_PATH = PathParameter(description="The run's id, as given to POST /runs.", examples=[_EXAMPLE_RUN_ID])
+_RUN_ID_PATH = PathParameter(description="The run's id, as given to POST /runs.", examples=[EXAMPLE_RUN_ID])
 _REDIS_DOWN = _documented(
     503,
-    "Redis is unreachable, so a run this Runner no longer remembers cannot be looked up in its "
-    "stream. Retry; never treat it as failed.",
+    "Redis is unreachable, so a run this Runner no longer remembers cannot be looked up in its stream. Retry; never treat it as failed.",
     "cannot reach Redis: Error 111 connecting to redis:6379. Connection refused.",
 )
-_UNKNOWN_RUN = _documented(404, "No such run; treat it as failed.", f"unknown run {_EXAMPLE_RUN_ID!r}")
+_UNKNOWN_RUN = _documented(404, "No such run; treat it as failed.", f"unknown run {EXAMPLE_RUN_ID!r}")
 
 
 def create_app(settings: ServiceSettings, *, presets_dir: Path = PRESETS_DIR) -> FastAPI:
@@ -218,9 +123,11 @@ def create_app(settings: ServiceSettings, *, presets_dir: Path = PRESETS_DIR) ->
         tags=["runs"],
         summary="Start a run",
         responses={
-            202: {"description": "Accepted: queued, or running if a slot was free. An exact repeat "
-                  "of an earlier request with the same run_id returns that run's current state "
-                  "and starts nothing."},
+            202: {
+                "description": "Accepted: queued, or running if a slot was free. An exact repeat "
+                "of an earlier request with the same run_id returns that run's current state "
+                "and starts nothing."
+            },
             **_documented(
                 422,
                 "The body is not valid JSON or not this shape; run_id is malformed; unknown preset; "
@@ -234,7 +141,7 @@ def create_app(settings: ServiceSettings, *, presets_dir: Path = PRESETS_DIR) ->
                 409,
                 "The run_id was already used with a different preset or overrides, or its stream "
                 "already exists but the Runner has no record of the run (it restarted).",
-                f"run_id {_EXAMPLE_RUN_ID!r} was already used with a different preset or overrides",
+                f"run_id {EXAMPLE_RUN_ID!r} was already used with a different preset or overrides",
             ),
             **_documented(
                 503,
@@ -289,14 +196,19 @@ def create_app(settings: ServiceSettings, *, presets_dir: Path = PRESETS_DIR) ->
         tags=["runs"],
         summary="Cancel a run",
         responses={
-            200: {"description": "The run is now terminal: a queued run is cancelled at once and "
-                  "never writes a stream; a run already finished, failed or cancelled is left as it "
-                  "is."},
-            202: {"model": RunView, "description": "The run was running and is winding down: each "
-                  "island finishes its current generation, then the stream ends with run_end "
-                  "(termination_reason aborted). state stays running until then, then becomes "
-                  "cancelled."},
-            **_documented(404, "No such run.", f"unknown run {_EXAMPLE_RUN_ID!r}"),
+            200: {
+                "description": "The run is now terminal: a queued run is cancelled at once and "
+                "never writes a stream; a run already finished, failed or cancelled is left as it "
+                "is."
+            },
+            202: {
+                "model": RunView,
+                "description": "The run was running and is winding down: each "
+                "island finishes its current generation, then the stream ends with run_end "
+                "(termination_reason aborted). state stays running until then, then becomes "
+                "cancelled.",
+            },
+            **_documented(404, "No such run.", f"unknown run {EXAMPLE_RUN_ID!r}"),
             **_REDIS_DOWN,
         },
     )
@@ -318,7 +230,7 @@ def create_app(settings: ServiceSettings, *, presets_dir: Path = PRESETS_DIR) ->
         tags=["health"],
         summary="Check the Runner can serve runs",
         responses={
-            200: {"description": "The Runner can reach Redis: `{\"status\": \"ok\"}`."},
+            200: {"description": 'The Runner can reach Redis: `{"status": "ok"}`.'},
             503: {"model": HealthView, "description": "Redis is unreachable."},
         },
     )
@@ -336,9 +248,7 @@ def create_app(settings: ServiceSettings, *, presets_dir: Path = PRESETS_DIR) ->
         is ``ErrorBody``: the automatic response would document neither truthfully.
         """
         if app.openapi_schema is None:
-            schema = get_openapi(
-                title=app.title, version=app.version, description=app.description, routes=app.routes
-            )
+            schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes)
             for operations in schema["paths"].values():
                 for operation in operations.values():
                     automatic = operation["responses"].get("422", {})

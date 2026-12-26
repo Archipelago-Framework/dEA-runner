@@ -26,6 +26,10 @@ MUTATION_STRATEGIES = (
 BOUND_HANDLERS = ("clip", "reflect", "reinitialize", "midpoint")
 
 
+def minimum_population_size(strategy: str) -> int:
+    return 6 if "/2" in strategy else 4
+
+
 def _apply_bounds(
     trial: np.ndarray,
     target: np.ndarray,
@@ -105,20 +109,14 @@ class DifferentialEvolution(Algorithm):
             "bound_handling": bound_handling,
         }
 
-
     def initialize(self, population_size: int) -> list[Individual]:
         """Uniform random initialisation."""
-        minimum = 4 if "/2" not in self.strategy else 6
+        minimum = minimum_population_size(self.strategy)
         if population_size < minimum:
-            raise ValueError(
-                f"DE strategy {self.strategy!r} needs at least {minimum} individuals per island, "
-                f"got population_size={population_size}"
-            )
+            raise ValueError(f"DE strategy {self.strategy!r} needs at least {minimum} individuals per island, got population_size={population_size}")
         return self.ctx.evaluate_all(
-            Individual(genome=self.problem.random_solution(self.rng), operator=Operator.INIT.value)
-            for _ in range(population_size)
+            Individual(genome=self.problem.random_solution(self.rng), operator=Operator.INIT.value) for _ in range(population_size)
         )
-
 
     def _distinct_indices(self, population_size: int, exclude: int, count: int) -> np.ndarray:
         """Draw ``count`` indices distinct from each other and from ``exclude``."""
@@ -126,9 +124,7 @@ class DifferentialEvolution(Algorithm):
         candidates = candidates[candidates != exclude]
         return candidates[:count]
 
-    def _donor(
-        self, population: Sequence[Individual], index: int, best_index: int, scale: float
-    ) -> tuple[np.ndarray, list[int]]:
+    def _donor(self, population: Sequence[Individual], index: int, best_index: int, scale: float) -> tuple[np.ndarray, list[int]]:
         """Build the donor vector and report which individuals contributed."""
         genomes = [ind.genome for ind in population]
         target = genomes[index]
@@ -138,30 +134,18 @@ class DifferentialEvolution(Algorithm):
             return genomes[r[0]] + scale * (genomes[r[1]] - genomes[r[2]]), list(r)
         if self.strategy == "rand/2":
             r = self._distinct_indices(len(population), index, 5)
-            donor = (
-                genomes[r[0]]
-                + scale * (genomes[r[1]] - genomes[r[2]])
-                + scale * (genomes[r[3]] - genomes[r[4]])
-            )
+            donor = genomes[r[0]] + scale * (genomes[r[1]] - genomes[r[2]]) + scale * (genomes[r[3]] - genomes[r[4]])
             return donor, list(r)
         if self.strategy == "best/1":
             r = self._distinct_indices(len(population), index, 2)
             return genomes[best_index] + scale * (genomes[r[0]] - genomes[r[1]]), [best_index, *r]
         if self.strategy == "best/2":
             r = self._distinct_indices(len(population), index, 4)
-            donor = (
-                genomes[best_index]
-                + scale * (genomes[r[0]] - genomes[r[1]])
-                + scale * (genomes[r[2]] - genomes[r[3]])
-            )
+            donor = genomes[best_index] + scale * (genomes[r[0]] - genomes[r[1]]) + scale * (genomes[r[2]] - genomes[r[3]])
             return donor, [best_index, *r]
         if self.strategy == "current-to-best/1":
             r = self._distinct_indices(len(population), index, 2)
-            donor = (
-                target
-                + scale * (genomes[best_index] - target)
-                + scale * (genomes[r[0]] - genomes[r[1]])
-            )
+            donor = target + scale * (genomes[best_index] - target) + scale * (genomes[r[0]] - genomes[r[1]])
             return donor, [best_index, *r]
         r = self._distinct_indices(len(population), index, 3)
         k = self.rng.random()
@@ -192,9 +176,7 @@ class DifferentialEvolution(Algorithm):
 
         next_population: list[Individual] = []
         for index, target_individual in enumerate(population):
-            scale = (
-                self.rng.uniform(*self.dither_range) if self.dither else self.f
-            )
+            scale = self.rng.uniform(*self.dither_range) if self.dither else self.f
             donor, contributors = self._donor(population, index, best_index, scale)
 
             if self.strategy == "current-to-rand/1":
@@ -204,15 +186,12 @@ class DifferentialEvolution(Algorithm):
             else:
                 trial_genome = self._exponential_crossover(target_individual.genome, donor)
 
-            trial_genome = _apply_bounds(
-                trial_genome, target_individual.genome, self.lower, self.upper, self.bound_handling, self.rng
-            )
+            trial_genome = _apply_bounds(trial_genome, target_individual.genome, self.lower, self.upper, self.bound_handling, self.rng)
 
             trial = self.ctx.evaluate(
                 Individual(
                     genome=trial_genome,
-                    parent_ids=[target_individual.individual_id]
-                    + [population[contributor].individual_id for contributor in contributors],
+                    parent_ids=[target_individual.individual_id] + [population[contributor].individual_id for contributor in contributors],
                     operator=Operator.DE_TRIAL.value,
                 )
             )
@@ -224,12 +203,9 @@ class DifferentialEvolution(Algorithm):
 
         return next_population
 
-
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
         """Mean pairwise Euclidean distance across the population."""
-        return mean_pairwise_euclidean(
-            [ind.genome for ind in population], self.rng, normaliser=self._diagonal
-        )
+        return mean_pairwise_euclidean([ind.genome for ind in population], self.rng, normaliser=self._diagonal)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
         """Pack an individual into a JSON-safe payload for transfer."""

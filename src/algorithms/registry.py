@@ -57,8 +57,7 @@ def check_compatible(name: str, domain: Domain) -> None:
     cls = algorithm_class(name)
     if domain not in cls.supported_domains:
         raise IncompatibleAlgorithm(
-            f"algorithm {name!r} cannot search the {domain.value!r} domain; "
-            f"it supports {sorted(d.value for d in cls.supported_domains)}"
+            f"algorithm {name!r} cannot search the {domain.value!r} domain; it supports {sorted(d.value for d in cls.supported_domains)}"
         )
 
 
@@ -69,9 +68,7 @@ def accepted_parameters(name: str) -> set[str]:
     return {
         parameter.name
         for parameter in signature.parameters.values()
-        if parameter.kind
-        in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
-        and parameter.name not in ("self", "ctx")
+        if parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY) and parameter.name not in ("self", "ctx")
     }
 
 
@@ -81,12 +78,10 @@ def create_algorithm(name: str, ctx: IslandContext, params: dict[str, Any] | Non
     check_compatible(name, ctx.problem.domain)
 
     supplied = dict(params or {})
-    unknown = sorted(set(supplied) - accepted_parameters(name))
+    accepted = accepted_parameters(name)
+    unknown = sorted(set(supplied) - accepted)
     if unknown:
-        raise TypeError(
-            f"invalid algorithm_params for {name!r}: {unknown}; "
-            f"accepted: {sorted(accepted_parameters(name))}"
-        )
+        raise TypeError(f"invalid algorithm_params for {name!r}: {unknown}; accepted: {sorted(accepted)}")
     return cls(ctx, **supplied)
 
 

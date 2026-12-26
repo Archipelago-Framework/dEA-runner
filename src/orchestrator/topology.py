@@ -60,10 +60,7 @@ def random_graph(count: int, degree: int = 2, seed: int = 0, **_: Any) -> Topolo
     if degree < 0:
         raise ValueError("random topology degree must be non-negative")
     if count > 1 and degree > count - 1:
-        raise ValueError(
-            f"random topology degree={degree} exceeds the {count - 1} available neighbours "
-            f"for {count} islands"
-        )
+        raise ValueError(f"random topology degree={degree} exceeds the {count - 1} available neighbours for {count} islands")
     rng = np.random.default_rng(seed)
     topology: Topology = {}
     for island in range(count):
@@ -71,9 +68,7 @@ def random_graph(count: int, degree: int = 2, seed: int = 0, **_: Any) -> Topolo
         if not candidates or degree == 0:
             topology[island] = []
         else:
-            topology[island] = sorted(
-                int(choice) for choice in rng.choice(candidates, size=degree, replace=False)
-            )
+            topology[island] = sorted(int(choice) for choice in rng.choice(candidates, size=degree, replace=False))
     return topology
 
 

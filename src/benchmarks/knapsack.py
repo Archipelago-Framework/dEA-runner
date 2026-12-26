@@ -66,10 +66,7 @@ def _parse_kplib(lines: list[str], path: Path) -> KnapsackInstance:
         count = int(lines[0])
         capacity = float(lines[1])
     except (IndexError, ValueError) as exc:
-        raise ValueError(
-            f"{path}: kplib-format file must begin with the item count and the capacity "
-            "on separate lines"
-        ) from exc
+        raise ValueError(f"{path}: kplib-format file must begin with the item count and the capacity on separate lines") from exc
 
     values: list[float] = []
     weights: list[float] = []
@@ -90,6 +87,7 @@ def _parse_kplib(lines: list[str], path: Path) -> KnapsackInstance:
         name=path.stem,
         source=f"file:{path}",
     )
+
 
 class Knapsack(BinaryProblem):
     """0/1 Knapsack as a binary-encoded maximisation problem."""

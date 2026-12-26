@@ -44,17 +44,14 @@ class DockerBackend:
         try:
             import docker
         except ImportError as exc:
-            raise DockerUnavailable(
-                "the `docker` Python SDK is not installed; `pip install docker`"
-            ) from exc
+            raise DockerUnavailable("the `docker` Python SDK is not installed; `pip install docker`") from exc
 
         try:
             self.client = docker.from_env()
             self.client.ping()
         except Exception as exc:
             raise DockerUnavailable(
-                f"cannot reach the Docker daemon ({exc}). Check that it is running and that "
-                "this user is in the `docker` group"
+                f"cannot reach the Docker daemon ({exc}). Check that it is running and that this user is in the `docker` group"
             ) from exc
 
         self.settings = settings
@@ -74,7 +71,6 @@ class DockerBackend:
         self._master_container: Any | None = None
         self._master_networks: list[str] = []
 
-
     def prepare(self) -> None:
         """Check the island image exists, then make the run's network ready."""
         import docker.errors
@@ -83,8 +79,7 @@ class DockerBackend:
             self.client.images.get(self.image)
         except docker.errors.ImageNotFound:
             raise DockerUnavailable(
-                f"island image {self.image!r} not found. Build it with:  "
-                f"docker build --network=host -f docker/Dockerfile.island -t {self.image} ."
+                f"island image {self.image!r} not found. Build it with:  docker build --network=host -f docker/Dockerfile.island -t {self.image} ."
             ) from None
         self._ensure_network()
 
@@ -98,9 +93,7 @@ class DockerBackend:
             # Islands also join every network the master is on, so they reach Redis at the
             # address the master uses.
             self._master_networks = sorted(master.attrs["NetworkSettings"]["Networks"])
-            self._created_network = self.client.networks.create(
-                self.island_network, driver="bridge", labels=self.labels
-            )
+            self._created_network = self.client.networks.create(self.island_network, driver="bridge", labels=self.labels)
             self._attach_master(master)
         else:
             self.island_network = "host"
@@ -108,13 +101,10 @@ class DockerBackend:
     def _attach_master(self, container: Any) -> None:
         """Join the islands' network, so they can reach us by name."""
         try:
-            self.client.networks.get(self.island_network).connect(
-                container.id, aliases=[self.MASTER_ALIAS]
-            )
+            self.client.networks.get(self.island_network).connect(container.id, aliases=[self.MASTER_ALIAS])
         except Exception as exc:
             raise DockerUnavailable(
-                f"the master is running in container {container.id[:12]} but could not join "
-                f"the island network {self.island_network!r}: {exc}"
+                f"the master is running in container {container.id[:12]} but could not join the island network {self.island_network!r}: {exc}"
             ) from exc
         self._master_container = container
         self.master_alias = self.MASTER_ALIAS

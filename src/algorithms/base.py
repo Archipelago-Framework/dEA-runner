@@ -15,6 +15,7 @@ from archipelago_logging import (
     GenomePolicy,
     IndividualIdMinter,
     Operator,
+    genome_hash,
 )
 from benchmarks.base import Domain, Problem, ProblemEvaluation
 
@@ -102,7 +103,6 @@ class IslandContext:
         self.genome_for_log: Callable[[Individual], Any] = lambda ind: ind.genome
         self.gp_exact_constants: Callable[[Individual], list[tuple[int, float]] | None] | None = None
 
-
     def evaluate(self, individual: Individual) -> Individual:
         """Score ``individual``, record it, and update the island's best-so-far."""
         result: ProblemEvaluation = self.problem.evaluate(individual.genome)
@@ -133,11 +133,7 @@ class IslandContext:
             parent_ids=individual.parent_ids,
             operator=individual.operator,
             fitness=individual.fitness,
-            objective=(
-                None
-                if individual.objective is None or individual.objective == individual.fitness
-                else individual.objective
-            ),
+            objective=(None if individual.objective is None or individual.objective == individual.fitness else individual.objective),
             generation=self.generation,
             genome=encoded,
             feasible=individual.feasible,
@@ -178,7 +174,6 @@ class Algorithm(ABC):
         self.ctx.genome_encoding = self.genome_encoding
         self.ctx.genome_for_log = self.genome_for_log
 
-
     @abstractmethod
     def initialize(self, population_size: int) -> list[Individual]:
         """Build and evaluate the initial population."""
@@ -187,10 +182,12 @@ class Algorithm(ABC):
     def step(self, population: list[Individual]) -> list[Individual]:
         """Advance one generation and return the new population."""
 
-
     def genome_for_log(self, individual: Individual) -> Any:
         """The object handed to the genome policy for this individual."""
         return individual.genome
+
+    def genome_hash(self, individual: Individual) -> str:
+        return genome_hash(self.genome_encoding, self.genome_for_log(individual), self.ctx.genome_policy.precision_decimals)
 
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
         """Return ``(value, metric_name, sample_size)`` for ``generation_end``."""
@@ -203,7 +200,6 @@ class Algorithm(ABC):
     @abstractmethod
     def deserialize_migrant(self, payload: dict[str, Any]) -> Individual:
         """Rebuild an individual from a transferred payload."""
-
 
     def describe(self) -> dict[str, Any]:
         """Resolved parameters, logged in ``island_start.algorithm_params``."""

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     record.best_so_far_fitness
     record.clock_offset_rtt_ns
     record.datasets
+    record.dispatched_master_wall
     record.diversity_metric
     record.diversity_sample_size
     record.ended_at
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     record.migration_interval
     record.ordinal
     record.pid
+    record.pre_migration_best_individual_id
     record.replaced_individual_ids
     record.replacement_policy
     record.selection_policy

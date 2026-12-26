@@ -83,15 +83,10 @@ def join_migration_edges(events: Iterable[BaseEvent]) -> list[MigrationEdge]:
         elif event.type == EventType.MIGRATION_ARRIVE.value and isinstance(event, MigrationArriveEvent):
             arrivals[event.migration_id] = event
 
-    return [
-        MigrationEdge(migration_id=migration_id, send=send, arrive=arrivals.get(migration_id))
-        for migration_id, send in sends.items()
-    ]
+    return [MigrationEdge(migration_id=migration_id, send=send, arrive=arrivals.get(migration_id)) for migration_id, send in sends.items()]
 
 
-def validate_log(
-    records: Iterable[dict[str, Any]], *, require_run_end: bool = True
-) -> dict[str, Any]:
+def validate_log(records: Iterable[dict[str, Any]], *, require_run_end: bool = True) -> dict[str, Any]:
     """Check one run's records, in arrival order, against the invariants the contract promises.
 
     Takes decoded records rather than a path, so the same check applies to whatever
@@ -135,10 +130,7 @@ def validate_log(
             island = event.island_id
             expected_index = next_eval_index.get(island, 0)
             if event.eval_index != expected_index:
-                raise LogValidationError(
-                    f"record {number}: island {island} sent eval_index {event.eval_index} "
-                    f"where {expected_index} was due"
-                )
+                raise LogValidationError(f"record {number}: island {island} sent eval_index {event.eval_index} where {expected_index} was due")
             next_eval_index[island] = expected_index + 1
         elif event.type == EventType.MIGRATION_SEND.value:
             send_ids.add(event.migration_id)
@@ -150,21 +142,14 @@ def validate_log(
     if len(run_ids) != 1:
         raise LogValidationError(f"log mixes {len(run_ids)} run ids: {sorted(run_ids)}")
     if counts.get(EventType.RUN_START.value, 0) != 1:
-        raise LogValidationError(
-            f"expected exactly one run_start, found {counts.get(EventType.RUN_START.value, 0)}"
-        )
+        raise LogValidationError(f"expected exactly one run_start, found {counts.get(EventType.RUN_START.value, 0)}")
     if first_type != EventType.RUN_START.value:
         raise LogValidationError(f"first record is {first_type!r}, expected 'run_start'")
     if require_run_end and counts.get(EventType.RUN_END.value, 0) != 1:
-        raise LogValidationError(
-            f"expected exactly one run_end, found {counts.get(EventType.RUN_END.value, 0)}"
-        )
+        raise LogValidationError(f"expected exactly one run_end, found {counts.get(EventType.RUN_END.value, 0)}")
     orphan_arrivals = arrive_ids - send_ids
     if orphan_arrivals:
-        raise LogValidationError(
-            f"{len(orphan_arrivals)} migration_arrive without migration_send: "
-            f"{sorted(orphan_arrivals)[:5]}"
-        )
+        raise LogValidationError(f"{len(orphan_arrivals)} migration_arrive without migration_send: {sorted(orphan_arrivals)[:5]}")
 
     return {
         "records": total,

@@ -1,4 +1,4 @@
-"""Population diversity measures, one."""
+"""Population diversity measures."""
 
 from __future__ import annotations
 
@@ -18,9 +18,7 @@ __all__ = [
 DEFAULT_SAMPLE_SIZE = 256
 
 
-def sample_indices(
-    count: int, rng: np.random.Generator, sample_size: int = DEFAULT_SAMPLE_SIZE
-) -> tuple[np.ndarray, int | None]:
+def sample_indices(count: int, rng: np.random.Generator, sample_size: int = DEFAULT_SAMPLE_SIZE) -> tuple[np.ndarray, int | None]:
     """Return ``(indices, reported_sample_size)``."""
     if count <= sample_size:
         return np.arange(count), None
@@ -28,7 +26,6 @@ def sample_indices(
 
 
 def _mean_pairwise(distances: np.ndarray) -> float:
-    """Mean of the strict up."""
     count = distances.shape[0]
     if count < 2:
         return 0.0
@@ -55,6 +52,13 @@ def mean_pairwise_euclidean(
     return value, "mean_pairwise_euclidean", reported
 
 
+def _mean_mismatch(matrix: np.ndarray, rng: np.random.Generator, sample_size: int, metric: str) -> tuple[float, str, int | None]:
+    indices, reported = sample_indices(matrix.shape[0], rng, sample_size)
+    sampled = matrix[indices]
+    differences = (sampled[:, None, :] != sampled[None, :, :]).sum(axis=-1).astype(float)
+    return _mean_pairwise(differences) / max(1, matrix.shape[1]), metric, reported
+
+
 def mean_pairwise_hamming(
     genomes: Sequence[np.ndarray],
     rng: np.random.Generator,
@@ -62,11 +66,7 @@ def mean_pairwise_hamming(
     sample_size: int = DEFAULT_SAMPLE_SIZE,
 ) -> tuple[float, str, int | None]:
     """Mean pairwise Hamming distance over bitstrings, divided by string length."""
-    matrix = np.asarray(genomes, dtype=np.int8)
-    indices, reported = sample_indices(matrix.shape[0], rng, sample_size)
-    sampled = matrix[indices]
-    differences = (sampled[:, None, :] != sampled[None, :, :]).sum(axis=-1).astype(float)
-    return _mean_pairwise(differences) / max(1, matrix.shape[1]), "mean_pairwise_hamming_normalised", reported
+    return _mean_mismatch(np.asarray(genomes, dtype=np.int8), rng, sample_size, "mean_pairwise_hamming_normalised")
 
 
 def mean_pairwise_position_mismatch(
@@ -76,15 +76,7 @@ def mean_pairwise_position_mismatch(
     sample_size: int = DEFAULT_SAMPLE_SIZE,
 ) -> tuple[float, str, int | None]:
     """Mean fraction of positions at which two permutations differ."""
-    matrix = np.asarray(genomes, dtype=int)
-    indices, reported = sample_indices(matrix.shape[0], rng, sample_size)
-    sampled = matrix[indices]
-    differences = (sampled[:, None, :] != sampled[None, :, :]).sum(axis=-1).astype(float)
-    return (
-        _mean_pairwise(differences) / max(1, matrix.shape[1]),
-        "mean_pairwise_position_mismatch_normalised",
-        reported,
-    )
+    return _mean_mismatch(np.asarray(genomes, dtype=int), rng, sample_size, "mean_pairwise_position_mismatch_normalised")
 
 
 def unique_signature_ratio(signatures: Sequence[str]) -> tuple[float, str, int | None]:

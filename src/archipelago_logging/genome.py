@@ -59,9 +59,7 @@ def _position_of(encoding: GenomeEncoding, genome: Any) -> Sequence[Any]:
     """Extract the search-space *position* component of a genome."""
     if encoding in (GenomeEncoding.REAL_VECTOR_VELOCITY, GenomeEncoding.REAL_VECTOR_SIGMA):
         if not isinstance(genome, Mapping) or "x" not in genome:
-            raise TypeError(
-                f"encoding {encoding.value!r} expects a mapping with an 'x' key, got {type(genome).__name__}"
-            )
+            raise TypeError(f"encoding {encoding.value!r} expects a mapping with an 'x' key, got {type(genome).__name__}")
         return genome["x"]
     return genome
 

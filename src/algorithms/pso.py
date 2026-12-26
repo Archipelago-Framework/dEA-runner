@@ -55,10 +55,7 @@ class ParticleSwarmOptimization(Algorithm):
         if self.constriction:
             phi = self.cognitive + self.social
             if phi <= 4.0:
-                raise ValueError(
-                    f"constriction requires cognitive + social > 4, got {phi}. "
-                    "The standard setting is c1 = c2 = 2.05."
-                )
+                raise ValueError(f"constriction requires cognitive + social > 4, got {phi}. The standard setting is c1 = c2 = 2.05.")
             self.chi = 2.0 / abs(2.0 - phi - np.sqrt(phi * phi - 4.0 * phi))
         else:
             self.chi = 1.0
@@ -66,8 +63,9 @@ class ParticleSwarmOptimization(Algorithm):
         super().__init__(ctx)
         self.lower = ctx.problem.lower
         self.upper = ctx.problem.upper
-        self.v_max = self.velocity_clamp * (self.upper - self.lower)
-        self._diagonal = float(np.linalg.norm(self.upper - self.lower))
+        span = self.upper - self.lower
+        self.v_max = self.velocity_clamp * span
+        self._diagonal = float(np.linalg.norm(span))
         self._generation = 0
 
         self.params = {
@@ -83,7 +81,6 @@ class ParticleSwarmOptimization(Algorithm):
             "bound_handling": bound_handling,
         }
 
-
     def genome_for_log(self, individual: Individual) -> Any:
         """Position and velocity together; the hash uses position alone."""
         velocity = getattr(individual, "velocity", None)
@@ -91,7 +88,6 @@ class ParticleSwarmOptimization(Algorithm):
             "x": individual.genome,
             "v": np.zeros_like(individual.genome) if velocity is None else velocity,
         }
-
 
     def initialize(self, population_size: int) -> list[Individual]:
         """Uniform positions; velocities uniform in ``+/- v_max``."""
@@ -157,9 +153,7 @@ class ParticleSwarmOptimization(Algorithm):
             r2 = self.rng.random(dimension)
 
             new_velocity = self.chi * (
-                weight * velocity
-                + self.cognitive * r1 * (personal_best - particle.genome)
-                + self.social * r2 * (informant_best - particle.genome)
+                weight * velocity + self.cognitive * r1 * (personal_best - particle.genome) + self.social * r2 * (informant_best - particle.genome)
             )
             new_velocity = np.clip(new_velocity, -self.v_max, self.v_max)
             new_position = particle.genome + new_velocity
@@ -194,12 +188,9 @@ class ParticleSwarmOptimization(Algorithm):
         self._generation += 1
         return updated
 
-
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
         """Mean pairwise Euclidean distance across particle positions."""
-        return mean_pairwise_euclidean(
-            [ind.genome for ind in population], self.rng, normaliser=self._diagonal
-        )
+        return mean_pairwise_euclidean([ind.genome for ind in population], self.rng, normaliser=self._diagonal)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
         """Transfer position, velocity and personal best."""
@@ -221,17 +212,11 @@ class ParticleSwarmOptimization(Algorithm):
         best_genome = payload.get("best_genome")
         particle = Particle(
             genome=position,
-            velocity=(
-                self.rng.uniform(-self.v_max, self.v_max)
-                if velocity is None
-                else np.asarray(velocity, dtype=float)
-            ),
+            velocity=(self.rng.uniform(-self.v_max, self.v_max) if velocity is None else np.asarray(velocity, dtype=float)),
             operator=Operator.MIGRATION_ARRIVAL.value,
             parent_ids=[payload["individual_id"]],
             origin_individual_id=payload["individual_id"],
         )
-        particle.best_genome = (
-            position.copy() if best_genome is None else np.asarray(best_genome, dtype=float)
-        )
+        particle.best_genome = position.copy() if best_genome is None else np.asarray(best_genome, dtype=float)
         particle.best_fitness = float(payload.get("best_fitness", payload.get("fitness", float("nan"))))
         return particle

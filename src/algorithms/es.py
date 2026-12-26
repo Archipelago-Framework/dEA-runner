@@ -14,6 +14,7 @@ from .diversity import mean_pairwise_euclidean
 
 __all__ = ["EvolutionStrategy"]
 
+DEFAULT_OFFSPRING_PER_PARENT = 7
 SIGMA_FLOOR = 1e-12
 
 
@@ -28,7 +29,7 @@ class EvolutionStrategy(Algorithm):
         self,
         ctx: IslandContext,
         selection: str = "comma",
-        offspring_per_parent: int = 7,
+        offspring_per_parent: int = DEFAULT_OFFSPRING_PER_PARENT,
         sigma_mode: str = "n_sigma",
         recombination: str = "discrete",
         strategy_recombination: str = "intermediate",
@@ -78,7 +79,6 @@ class EvolutionStrategy(Algorithm):
             "tau_single": float(self.tau_single),
         }
 
-
     def genome_for_log(self, individual: Individual) -> Any:
         """Log the object variables together with their step sizes."""
         sigma = getattr(individual, "sigma", None)
@@ -90,7 +90,6 @@ class EvolutionStrategy(Algorithm):
         scale = self.initial_sigma_ratio * (self.upper - self.lower)
         return scale if self.sigma_mode == "n_sigma" else float(np.mean(scale))
 
-
     def initialize(self, population_size: int) -> list[Individual]:
         """Uniform random object variables; step sizes at ``initial_sigma_ratio`` of the range."""
         return self.ctx.evaluate_all(
@@ -101,7 +100,6 @@ class EvolutionStrategy(Algorithm):
             )
             for _ in range(population_size)
         )
-
 
     def _recombine(self, parents: Sequence[ESIndividual]) -> tuple[np.ndarray, np.ndarray | float]:
         """Combine ``rho`` parents into one offspring's object variables and sigmas."""
@@ -125,9 +123,7 @@ class EvolutionStrategy(Algorithm):
             else:
                 child_sigma = float(values.mean())
         else:
-            stacked = np.array(
-                [np.broadcast_to(np.asarray(sigma, dtype=float), (self.dimension,)) for sigma in sigmas]
-            )
+            stacked = np.array([np.broadcast_to(np.asarray(sigma, dtype=float), (self.dimension,)) for sigma in sigmas])
             if self.strategy_recombination == "none" or len(parents) == 1:
                 child_sigma = stacked[0].copy()
             elif self.strategy_recombination == "discrete":
@@ -138,14 +134,10 @@ class EvolutionStrategy(Algorithm):
 
         return child_genome, child_sigma
 
-    def _mutate(
-        self, genome: np.ndarray, sigma: np.ndarray | float
-    ) -> tuple[np.ndarray, np.ndarray | float]:
+    def _mutate(self, genome: np.ndarray, sigma: np.ndarray | float) -> tuple[np.ndarray, np.ndarray | float]:
         """Self-adaptive mutation: step sizes first, then object variables."""
         if self.sigma_mode == "single":
-            new_sigma_scalar = max(
-                SIGMA_FLOOR, float(sigma) * float(np.exp(self.tau_single * self.rng.standard_normal()))
-            )
+            new_sigma_scalar = max(SIGMA_FLOOR, float(sigma) * float(np.exp(self.tau_single * self.rng.standard_normal())))
             mutated = genome + new_sigma_scalar * self.rng.standard_normal(self.dimension)
             return np.clip(mutated, self.lower, self.upper), new_sigma_scalar
 
@@ -164,10 +156,7 @@ class EvolutionStrategy(Algorithm):
 
         offspring: list[Individual] = []
         for _ in range(offspring_count):
-            chosen = [
-                parents[index]
-                for index in self.rng.choice(mu, size=min(self.rho, mu), replace=False)
-            ]
+            chosen = [parents[index] for index in self.rng.choice(mu, size=min(self.rho, mu), replace=False)]
             genome, sigma = self._recombine(chosen)
             genome, sigma = self._mutate(genome, sigma)
             offspring.append(
@@ -186,12 +175,9 @@ class EvolutionStrategy(Algorithm):
         order = np.argsort(-fitnesses if self.problem.maximising else fitnesses)
         return [pool[index] for index in order[:mu]]
 
-
     def diversity(self, population: Sequence[Individual]) -> tuple[float | None, str | None, int | None]:
         """Mean pairwise Euclidean distance across the object variables."""
-        return mean_pairwise_euclidean(
-            [ind.genome for ind in population], self.rng, normaliser=self._diagonal
-        )
+        return mean_pairwise_euclidean([ind.genome for ind in population], self.rng, normaliser=self._diagonal)
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
         """Transfer object variables *and* step sizes."""

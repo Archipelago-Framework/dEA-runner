@@ -154,9 +154,7 @@ def parse(text: str) -> Node:
             position += 1
             expected = PRIMITIVES[token].arity
             if len(children) != expected:
-                raise ValueError(
-                    f"primitive {token!r} takes {expected} arguments, got {len(children)} in {text!r}"
-                )
+                raise ValueError(f"primitive {token!r} takes {expected} arguments, got {len(children)} in {text!r}")
             return Node(token, tuple(children))
 
         try:

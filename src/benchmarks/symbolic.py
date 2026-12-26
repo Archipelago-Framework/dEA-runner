@@ -5,11 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-
 import numpy as np
 
-from .base import ProblemEvaluation, RegressionProblem, resolve_instance_path
+from .base import REPOSITORY_ROOT, ProblemEvaluation, RegressionProblem, resolve_instance_path
 
 __all__ = [
     "SymbolicRegression",
@@ -53,9 +51,7 @@ SYMBOLIC_BENCHMARKS: dict[str, dict[str, Any]] = {
         "formula": "x^5 + x^4 + x^3 + x^2 + x",
     },
     "nguyen4": {
-        "target": lambda x: (
-            x[:, 0] ** 6 + x[:, 0] ** 5 + x[:, 0] ** 4 + x[:, 0] ** 3 + x[:, 0] ** 2 + x[:, 0]
-        ),
+        "target": lambda x: x[:, 0] ** 6 + x[:, 0] ** 5 + x[:, 0] ** 4 + x[:, 0] ** 3 + x[:, 0] ** 2 + x[:, 0],
         "sampler": lambda rng: _uniform(rng, -1.0, 1.0, 20),
         "variables": ["x"],
         "formula": "x^6 + x^5 + x^4 + x^3 + x^2 + x",
@@ -104,9 +100,7 @@ SYMBOLIC_BENCHMARKS: dict[str, dict[str, Any]] = {
         "deterministic_sample": True,
     },
     "keijzer6": {
-        "target": lambda x: np.array(
-            [float(np.sum(1.0 / np.arange(1, int(value) + 1))) for value in x[:, 0]]
-        ),
+        "target": lambda x: np.array([float(np.sum(1.0 / np.arange(1, int(value) + 1))) for value in x[:, 0]]),
         "sampler": lambda rng: np.arange(1, 51, dtype=float).reshape(-1, 1),
         "test_sampler": lambda rng: np.arange(1, 121, dtype=float).reshape(-1, 1),
         "variables": ["x"],
@@ -193,8 +187,7 @@ REAL_REGRESSION_DATASETS: dict[str, dict[str, Any]] = {
     "yacht": {
         "path": "benchmarks/data/regression/yacht_hydrodynamics.data",
         "target_column": -1,
-        "formula": "UCI Yacht Hydrodynamics (Gerritsma et al.); "
-        "target = residuary resistance per unit weight",
+        "formula": "UCI Yacht Hydrodynamics (Gerritsma et al.); target = residuary resistance per unit weight",
         "variable_names": [
             "longitudinal_position",
             "prismatic_coefficient",
@@ -207,8 +200,7 @@ REAL_REGRESSION_DATASETS: dict[str, dict[str, Any]] = {
     "airfoil": {
         "path": "benchmarks/data/regression/airfoil_self_noise.dat",
         "target_column": -1,
-        "formula": "UCI Airfoil Self-Noise (Brooks, Pope & Marcolini, NASA 1989); "
-        "target = scaled sound pressure level in dB",
+        "formula": "UCI Airfoil Self-Noise (Brooks, Pope & Marcolini, NASA 1989); target = scaled sound pressure level in dB",
         "variable_names": [
             "frequency",
             "angle_of_attack",
@@ -245,20 +237,15 @@ class SymbolicRegression(RegressionProblem):
             spec = REAL_REGRESSION_DATASETS[key]
             path = Path(csv_path) if csv_path else Path(spec["path"])
             if not path.is_absolute():
-                path = _REPOSITORY_ROOT / path
+                path = REPOSITORY_ROOT / path
             if not path.exists():
                 raise FileNotFoundError(
-                    f"real regression dataset {key!r} is not present at {path}. "
-                    "It is committed under benchmarks/data/; restore it from git."
+                    f"real regression dataset {key!r} is not present at {path}. It is committed under benchmarks/data/; restore it from git."
                 )
-            x, y, names = load_regression_table(
-                path, spec["target_column"], csv_max_rows
-            )
+            x, y, names = load_regression_table(path, spec["target_column"], csv_max_rows)
             names = spec.get("variable_names", names)
             if len(names) != x.shape[1]:
-                raise ValueError(
-                    f"{path}: expected {len(names)} feature columns for {key!r}, found {x.shape[1]}"
-                )
+                raise ValueError(f"{path}: expected {len(names)} feature columns for {key!r}, found {x.shape[1]}")
             test_x = test_y = None
             formula = spec["formula"]
         elif key == "csv":
@@ -269,9 +256,7 @@ class SymbolicRegression(RegressionProblem):
             formula = f"file:{csv_path}"
         else:
             if key not in SYMBOLIC_BENCHMARKS:
-                raise ValueError(
-                    f"unknown symbolic benchmark {benchmark!r}; available: {sorted(SYMBOLIC_BENCHMARKS)}"
-                )
+                raise ValueError(f"unknown symbolic benchmark {benchmark!r}; available: {sorted(SYMBOLIC_BENCHMARKS)}")
             spec = SYMBOLIC_BENCHMARKS[key]
             rng = np.random.default_rng(instance_seed)
             x = spec["sampler"](rng)
@@ -301,7 +286,6 @@ class SymbolicRegression(RegressionProblem):
         self.metric = metric
         self.formula = formula
 
-
     def score(self, y_true: np.ndarray, y_pred: np.ndarray) -> float:
         """Error of ``y_pred`` against ``y_true`` under this problem's metric."""
         residual = np.asarray(y_pred, dtype=float) - y_true
@@ -322,9 +306,7 @@ class SymbolicRegression(RegressionProblem):
             )
         error = self.score(self.y, predictions)
         if not np.isfinite(error):
-            return ProblemEvaluation(
-                fitness=INVALID_FITNESS, objective=INVALID_FITNESS, feasible=False, constraint_violation=1.0
-            )
+            return ProblemEvaluation(fitness=INVALID_FITNESS, objective=INVALID_FITNESS, feasible=False, constraint_violation=1.0)
         return ProblemEvaluation(fitness=error, objective=error, feasible=True, constraint_violation=0.0)
 
     def evaluate(self, genome: Callable[[np.ndarray], np.ndarray]) -> ProblemEvaluation:
@@ -335,9 +317,7 @@ class SymbolicRegression(RegressionProblem):
                 if predictions.ndim == 0:
                     predictions = np.full(self.y.shape, float(predictions))
         except (ArithmeticError, ValueError, TypeError):
-            return ProblemEvaluation(
-                fitness=INVALID_FITNESS, objective=INVALID_FITNESS, feasible=False, constraint_violation=1.0
-            )
+            return ProblemEvaluation(fitness=INVALID_FITNESS, objective=INVALID_FITNESS, feasible=False, constraint_violation=1.0)
         return self.evaluate_predictions(predictions)
 
     def evaluate_test(self, genome: Callable[[np.ndarray], np.ndarray]) -> float | None:

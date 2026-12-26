@@ -39,7 +39,6 @@ def register(name: str, factory: Callable[..., Problem], domain: Domain) -> None
 
 
 def available_benchmarks() -> dict[str, str]:
-    """Registered benchmark names mapped to their domain, for error messages and ``--list``."""
     return {name: domain.value for name, domain in sorted(_DOMAINS.items())}
 
 
@@ -47,23 +46,16 @@ def benchmark_domain(name: str) -> Domain:
     """Domain of a registered benchmark, without instantiating it."""
     key = name.lower()
     if key not in _DOMAINS:
-        raise BenchmarkNotFound(
-            f"unknown benchmark {name!r}; available: {sorted(_REGISTRY)}"
-        )
+        raise BenchmarkNotFound(f"unknown benchmark {name!r}; available: {sorted(_REGISTRY)}")
     return _DOMAINS[key]
 
 
-def _accepted_parameters(factory: Callable[..., Problem]) -> set[str] | None:
-    """Names ``factory`` accepts as keyword arguments, or ``None`` if undecidable."""
-    target = factory
+def accepted_parameters(name: str) -> set[str] | None:
+    target = _REGISTRY[name.lower()]
     while isinstance(target, functools.partial):
         target = target.func
 
-    initialisers = (
-        [target.__init__ for target in target.__mro__ if "__init__" in vars(target)]
-        if inspect.isclass(target)
-        else [target]
-    )
+    initialisers = [target.__init__ for target in target.__mro__ if "__init__" in vars(target)] if inspect.isclass(target) else [target]
 
     names: set[str] = set()
     for initialiser in initialisers:
@@ -88,14 +80,11 @@ def create_problem(name: str, params: dict[str, Any] | None = None) -> Problem:
 
     factory = _REGISTRY[key]
     supplied = dict(params or {})
-    accepted = _accepted_parameters(factory)
+    accepted = accepted_parameters(name)
     if accepted is not None:
         unknown = sorted(set(supplied) - accepted)
         if unknown:
-            raise TypeError(
-                f"invalid parameters for benchmark {name!r}: {unknown}; "
-                f"accepted: {sorted(accepted)}"
-            )
+            raise TypeError(f"invalid parameters for benchmark {name!r}: {unknown}; accepted: {sorted(accepted)}")
     try:
         return factory(**supplied)
     except TypeError as exc:

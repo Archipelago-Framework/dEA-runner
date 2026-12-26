@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   code-quality:
-    name: Code quality
+    name: Code Quality
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,9 +22,11 @@ jobs:
           python-version: "3.12"
       - name: Lint Python
         run: uv run --locked ruff check .
+      - name: Check formatting
+        run: uv run --locked ruff format --check .
 
   unit-tests:
-    name: Unit tests
+    name: Unit Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,4 +37,4 @@ jobs:
           version: "0.11.32"
           python-version: "3.12"
       - name: Run unit tests
-        run: uv run --locked pytest -m "not docker"
+        run: uv run --locked pytest tests/unit
