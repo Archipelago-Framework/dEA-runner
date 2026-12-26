@@ -13,7 +13,7 @@ FROM python:3.12-slim
 # buffered output would be lost when a container is killed.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONPATH=/archipelago \
+    PYTHONPATH=/archipelago/src \
     PATH="/opt/venv/bin:$PATH" \
     IN_ARCHIPELAGO_CONTAINER=1
 
@@ -23,10 +23,11 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --locked --only-group island --no-cache
 
-COPY archipelago_logging/ ./archipelago_logging/
-COPY algorithms/ ./algorithms/
-COPY benchmarks/ ./benchmarks/
-COPY orchestrator/ ./orchestrator/
+COPY src/archipelago_logging/ ./src/archipelago_logging/
+COPY src/algorithms/ ./src/algorithms/
+COPY src/benchmarks/ ./src/benchmarks/
+COPY benchmarks/data/ ./benchmarks/data/
+COPY src/orchestrator/ ./src/orchestrator/
 
 # Run as an unprivileged user: an island needs no file system access beyond its code.
 # Its config arrives in the ISLAND_CONFIG environment variable, its records go to

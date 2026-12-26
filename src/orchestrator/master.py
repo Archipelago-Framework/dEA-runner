@@ -112,7 +112,7 @@ def _dataset_provenance(config: RunConfig) -> dict[str, Any]:
     if instance_file:
         path = Path(instance_file)
         if not path.is_absolute():
-            path = Path(__file__).resolve().parents[1] / path
+            path = Path(__file__).resolve().parents[2] / path
         if path.exists():
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             provenance["instance_file"] = str(path)

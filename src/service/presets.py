@@ -21,7 +21,7 @@ from orchestrator.topology import TOPOLOGIES
 
 __all__ = ["OVERRIDES", "Preset", "InvalidRequest", "load_presets", "canonical_request"]
 
-PRESETS_DIR = Path(__file__).resolve().parents[1] / "config"
+PRESETS_DIR = Path(__file__).resolve().parents[2] / "config"
 
 OVERRIDES: dict[str, dict[str, Any]] = {
     "num_islands": {"type": "int", "min": 4, "max": 6},

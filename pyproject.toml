@@ -1,12 +1,13 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "archipelago-baseline-dea"
-version = "0.5.0"
-description = "Baseline distributed evolutionary algorithm harness and standardized event log for the Archipelago explainability framework"
+name = "dEA-runner"
+version = "0.5.1"
+description = "Runner for Archipelago: explainability platform for island-model distributed Evolutionary Algorithms"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.0",
@@ -19,26 +20,25 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0", "pyflakes>=3.0", "httpx2>=2.0", "pre-commit>=4.0", "ruff==0.17.6"]
-# The lockfile resolves these alongside the version constraints above.
+dev = ["pytest>=8.0", "httpx2>=2.0", "pre-commit>=4.0", "ruff==0.17.6"]
 island = ["numpy", "pydantic", "PyYAML", "redis"]
 
-[tool.setuptools]
-packages = ["archipelago_logging", "algorithms", "benchmarks", "orchestrator", "orchestrator.backends", "service"]
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
 
 [tool.ruff.lint]
 select = ["E7", "E9", "F"]
 
 [tool.vulture]
-paths = ["algorithms", "archipelago_logging", "benchmarks", "orchestrator", "service", "tests", "vulture_whitelist.py"]
+paths = ["src", "tests", "tools/vulture_whitelist.py"]
 min_confidence = 60
 ignore_decorators = ["@app.exception_handler", "@app.get", "@app.post", "@field_validator"]
 ignore_names = ["pytestmark"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# `-q` keeps the operator-correctness tests readable; the end-to-end test is slow
-# enough to be worth marking so it can be excluded with `-m "not slow"`.
+pythonpath = ["src"]
 addopts = "-q --strict-markers"
 markers = [
     "slow: end-to-end runs that launch real island containers",

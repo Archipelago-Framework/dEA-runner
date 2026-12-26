@@ -22,7 +22,7 @@ __all__ = [
     "resolve_instance_path",
 ]
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 DATA_ROOT = REPOSITORY_ROOT / "benchmarks" / "data"
 
