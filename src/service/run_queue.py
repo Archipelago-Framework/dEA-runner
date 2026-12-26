@@ -44,7 +44,7 @@ class Run:
     state: str = QUEUED
     error: str | None = None
     container: Any | None = None
-    started_at: float | None = None
+    started_at: float = 0.0
     cancel_requested: bool = False
     last_signal: float = 0.0
 
@@ -97,7 +97,7 @@ class RunQueue:
         self._docker: Any | None = None
         self._runs: dict[str, Run] = {}
         self._waiting: deque[str] = deque()
-        self._lock = threading.RLock()
+        self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -108,8 +108,7 @@ class RunQueue:
         return self._docker
 
     def start(self) -> None:
-        with self._lock:
-            self._adopt()
+        self._adopt()
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="run-queue", daemon=True)
         self._thread.start()
@@ -120,22 +119,22 @@ class RunQueue:
             self._thread.join(timeout=10)
 
     def submit(self, run_id: str, request: str, config: RunConfig) -> dict[str, Any]:
+        entries = 0 if run_id in self._runs else _stream_length(self.redis, run_id)
         with self._lock:
             known = self._runs.get(run_id)
             if known is not None:
                 if known.request != request:
                     raise Conflict(f"run_id {run_id!r} was already used with a different preset or overrides")
                 return known.view()
-            entries = _stream_length(self.redis, run_id)
             if entries:
                 raise Conflict(
                     f"{stream_key(run_id)} already holds {entries} entries, but this Runner has no "
                     "record of the run (it may have restarted); choose a new run_id"
                 )
-            self._runs[run_id] = Run(run_id, request, config.num_islands, config=config)
+            run = self._runs[run_id] = Run(run_id, request, config.num_islands, config=config)
             self._waiting.append(run_id)
-            self._launch_waiting()
-            return self._runs[run_id].view()
+            self._assign_slots()
+            return run.view()
 
     def get(self, run_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -158,7 +157,6 @@ class RunQueue:
                     return 200, run.view()
                 if run.state == RUNNING:
                     run.cancel_requested = True
-                    self._signal(run)
                     return 202, run.view()
                 return 200, run.view()
         view = self.get(run_id)
@@ -172,15 +170,19 @@ class RunQueue:
         return None
 
     def _loop(self) -> None:
-        while not self._stop.wait(_POLL_SECONDS):
-            try:
-                with self._lock:
-                    self._reap()
-                    self._launch_waiting()
-                    self._resignal()
-            except Exception:
-                # One failed poll must not leave every run unwatched for good.
-                traceback.print_exc(file=sys.stderr)
+        stopping = False
+        while not stopping:
+            # The last pass after a stop launches the runs already reported as running.
+            stopping = self._stop.wait(_POLL_SECONDS)
+            with self._lock:
+                self._assign_slots()
+                running = [run for run in self._runs.values() if run.state == RUNNING]
+            for run in running:
+                try:
+                    self._advance(run)
+                except Exception:
+                    # One failed poll must not leave a run unwatched for good.
+                    traceback.print_exc(file=sys.stderr)
 
     def _capacity_for(self, run: Run) -> bool:
         running = [other for other in self._runs.values() if other.state == RUNNING]
@@ -189,20 +191,10 @@ class RunQueue:
         in_use = sum(other.num_islands + 1 for other in running)
         return in_use + run.num_islands + 1 <= self.settings.max_containers
 
-    def _launch_waiting(self) -> None:
-        while self._waiting:
-            run = self._runs[self._waiting[0]]
-            if not self._capacity_for(run):
-                return
-            self._waiting.popleft()
-            try:
-                run.container = create_master(self.docker, self.settings, run.run_id, run.request, run.config)
-            except Exception as exc:
-                run.state = FAILED
-                run.error = f"could not start the run's master container: {exc}"
-                continue
-            run.state = RUNNING
-            run.started_at = time.time()
+    # The caller holds the lock.
+    def _assign_slots(self) -> None:
+        while self._waiting and self._capacity_for(self._runs[self._waiting[0]]):
+            self._runs[self._waiting.popleft()].state = RUNNING
 
     def _adopt(self) -> None:
         containers = self.docker.containers.list(all=True, filters={"label": ["app=archipelago", "component=master"]})
@@ -218,43 +210,53 @@ class RunQueue:
                 started_at=started_at(container),
             )
 
-    def _reap(self) -> None:
-        backstop = self.settings.run_time_limit_seconds + self.settings.bye_timeout_seconds + _BACKSTOP_MARGIN_SECONDS
-        for run in list(self._runs.values()):
-            if run.state != RUNNING:
-                continue
+    # Only the loop's thread uses Docker, and never while holding the lock.
+    # A slow daemon therefore can't hold up a request.
+    def _advance(self, run: Run) -> None:
+        if run.container is None:
+            if run.cancel_requested:
+                self._settle(run, CANCELLED, None)
+                return
             try:
-                run.container.reload()
-                running = bool(run.container.attrs.get("State", {}).get("Running"))
-            except docker.errors.NotFound:
-                running = False
-            if running:
-                if time.time() - (run.started_at or time.time()) > backstop:
-                    try:
-                        run.container.kill()
-                    except Exception:
-                        pass  # it exited in the meantime
-                    run.state = FAILED
-                    run.error = f"the run's master did not stop within {backstop:g} s; killed"
-                    remove_containers(self.docker, run.run_id)
-                continue
-            try:
-                outcome = _stream_outcome(self.redis, run.run_id)
-            except BrokerUnavailable:
-                continue  # read it on a later poll, once Redis answers again
-            run.state, run.error = outcome or (FAILED, master_failure(run.container))
-            remove_containers(self.docker, run.run_id)
+                run.container = create_master(self.docker, self.settings, run.run_id, run.request, run.config)
+                run.started_at = time.time()
+            except Exception as exc:
+                self._settle(run, FAILED, f"could not start the run's master container: {exc}")
+            return
 
-    # A SIGTERM sent before the master installs its handler is lost, so it is repeated.
-    def _resignal(self) -> None:
-        for run in self._runs.values():
-            if run.state == RUNNING and run.cancel_requested:
-                if time.time() - run.last_signal >= _RESIGNAL_SECONDS:
-                    self._signal(run)
-
-    def _signal(self, run: Run) -> None:
-        run.last_signal = time.time()
         try:
-            run.container.kill(signal="SIGTERM")
+            run.container.reload()
+            running = bool(run.container.attrs.get("State", {}).get("Running"))
+        except docker.errors.NotFound:
+            running = False
+
+        backstop = self.settings.run_time_limit_seconds + self.settings.bye_timeout_seconds + _BACKSTOP_MARGIN_SECONDS
+        if running and time.time() - run.started_at <= backstop:
+            # A SIGTERM sent before the master installs its handler is lost, so it is repeated.
+            if run.cancel_requested and time.time() - run.last_signal >= _RESIGNAL_SECONDS:
+                run.last_signal = time.time()
+                self._kill(run, "SIGTERM")
+            return
+
+        if running:
+            self._kill(run, "SIGKILL")
+            state, error = FAILED, f"the run's master did not stop within {backstop:g} s; killed"
+        else:
+            try:
+                state, error = _stream_outcome(self.redis, run.run_id) or (FAILED, master_failure(run.container))
+            except BrokerUnavailable:
+                return  # read it on a later poll, once Redis answers again
+        try:
+            remove_containers(self.docker, run.run_id)
+        finally:
+            self._settle(run, state, error)
+
+    def _settle(self, run: Run, state: str, error: str | None) -> None:
+        with self._lock:
+            run.state, run.error = state, error
+
+    def _kill(self, run: Run, signal: str) -> None:
+        try:
+            run.container.kill(signal=signal)
         except Exception:
-            pass  # it has exited already; the next poll settles it
+            pass  # it has exited already

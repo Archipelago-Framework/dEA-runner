@@ -227,22 +227,25 @@ class ControlServer:
                 fitnesses=fitnesses,
                 genome_hashes=genome_hashes,
             )
+            dropped = None
             with self._lock:
                 queue = self._pending.setdefault(destination, [])
                 if len(queue) >= self.max_pending:
                     dropped = queue.pop(0)
                     self.islands[destination].migrants_dropped += len(dropped.migrants)
-                    self._note(
-                        "migration queue full; dropped the oldest pending transfer",
-                        level="warning",
-                        island_id=destination,
-                        dropped_migration_id=dropped.migration_id,
-                        queue_limit=self.max_pending,
-                    )
                 queue.append(pending)
                 self.islands[source_island].migrations_dispatched += 1
                 self.total_migration_events += 1
                 self.total_migrants += len(migrants)
+            # Logged outside the lock, because a full log buffer would hold up every island.
+            if dropped is not None:
+                self._note(
+                    "migration queue full; dropped the oldest pending transfer",
+                    level="warning",
+                    island_id=destination,
+                    dropped_migration_id=dropped.migration_id,
+                    queue_limit=self.max_pending,
+                )
             dispatched.append({"migration_id": migration_id, "dest_island": destination})
 
         return {"ok": True, "dispatched": dispatched}
