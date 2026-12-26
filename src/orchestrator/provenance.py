@@ -3,12 +3,12 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
-from pathlib import Path
 from typing import Any
 
 from algorithms.gp import DEFAULT_FUNCTION_SET, DEFAULT_MAX_DEPTH, function_names
-from benchmarks.base import REPOSITORY_ROOT
+from benchmarks.base import resolve_instance_path
 from benchmarks.registry import create_problem
+from benchmarks.symbolic import REAL_REGRESSION_DATASETS
 
 from .config import RunConfig
 
@@ -50,14 +50,17 @@ def dataset_provenance(config: RunConfig) -> dict[str, Any]:
             definition["max_depth"] = int(params.get("max_depth", DEFAULT_MAX_DEPTH))
         provenance["problem"] = definition
 
-    instance_file = config.benchmark_params.get("instance_file") or config.benchmark_params.get("csv_path")
-    if instance_file:
-        path = Path(instance_file)
-        if not path.is_absolute():
-            path = REPOSITORY_ROOT / path
-        if path.exists():
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            provenance["instance_file"] = str(path)
-            provenance["instance_sha256"] = digest
-            provenance["instance_bytes"] = path.stat().st_size
+    params = config.benchmark_params
+    built_in = REAL_REGRESSION_DATASETS.get(str(params.get("benchmark", config.benchmark)).lower(), {})
+    files = {
+        "instance": params.get("instance_file") or params.get("csv_path") or built_in.get("path"),
+        "shift": params.get("shift_file"),
+        "rotation": params.get("rotation_file"),
+    }
+    for kind, file in files.items():
+        if file:
+            path = resolve_instance_path(file)
+            provenance[f"{kind}_file"] = str(path)
+            provenance[f"{kind}_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            provenance[f"{kind}_bytes"] = path.stat().st_size
     return provenance

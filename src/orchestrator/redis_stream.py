@@ -60,11 +60,11 @@ def ping_broker(url: str, timeout: float) -> None:
         client.close()
 
 
-def stream_length(url: str, key: str) -> int:
-    client = redis.Redis.from_url(url)
+def stream_length(url: str, key: str, timeout: float) -> int:
+    client = redis.Redis.from_url(url, socket_timeout=timeout, socket_connect_timeout=timeout, retry=Retry(NoBackoff(), 0))
     try:
         return int(client.xlen(key))
-    except ResponseError as exc:
+    except redis.RedisError as exc:
         raise BrokerError(f"cannot read {key}: {exc}") from exc
     finally:
         client.close()

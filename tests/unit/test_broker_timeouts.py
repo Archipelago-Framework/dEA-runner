@@ -4,7 +4,7 @@ import time
 import pytest
 
 from archipelago_logging import RecordKind
-from orchestrator.redis_stream import BrokerError, RedisStreamWriter, ping_broker
+from orchestrator.redis_stream import BrokerError, RedisStreamWriter, ping_broker, stream_length
 
 
 def test_an_unreachable_broker_fails_the_writer_after_the_stall_threshold():
@@ -24,3 +24,11 @@ def test_ping_broker_fails_after_its_timeout_when_nothing_listens():
     with pytest.raises(BrokerError, match="cannot reach Redis within 1 s"):
         ping_broker(f"redis://127.0.0.1:{port}/0", timeout=1)
     assert time.monotonic() - started < 5
+
+
+def test_stream_length_fails_after_its_timeout_when_redis_stops_answering():
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        started = time.monotonic()
+        with pytest.raises(BrokerError, match="cannot read"):
+            stream_length(f"redis://127.0.0.1:{silent.getsockname()[1]}/0", "test-silent", timeout=0.5)
+        assert time.monotonic() - started < 5

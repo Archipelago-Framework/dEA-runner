@@ -329,9 +329,9 @@ def test_read_stream_rejects_an_entry_with_other_fields(broker):
 
 def test_stream_length_is_zero_for_a_stream_that_does_not_exist(broker):
     key = _key()
-    assert stream_length(broker.url, key) == 0
+    assert stream_length(broker.url, key, timeout=5) == 0
     broker.client().xadd(key, {"kind": "row", "data": _line(0)})
-    assert stream_length(broker.url, key) == 1
+    assert stream_length(broker.url, key, timeout=5) == 1
 
 
 def test_ping_broker_returns_when_redis_answers(broker):

@@ -11,4 +11,4 @@ Update the manifest when adding an instance and verify it with `uv run pytest te
 | [regression](regression) | Yacht Hydrodynamics and Airfoil Self-Noise | UCI Machine Learning Repository |
 | [cec](cec) | Function 3 shift vector used by the shifted Rastrigin preset | CEC2017 |
 
-The runner logs the SHA-256 of an `instance_file` or `csv_path` in `run_start.datasets`. The checksums of the Yacht data and the Rastrigin shift vector are only in the manifest. Nguyen-7 has no data file: its samples are generated from `instance_seed`.
+The runner logs the SHA-256 of every data file a run reads in `run_start.datasets`. Nguyen-7 has no data file: its samples are generated from `instance_seed`.

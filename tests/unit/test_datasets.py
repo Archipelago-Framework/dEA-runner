@@ -186,6 +186,15 @@ def test_every_preset_logs_its_problem_definition(name):
     json.dumps(problem, allow_nan=False)
 
 
+@pytest.mark.parametrize(
+    ("name", "field", "file"), [("DE_Rastrigin", "shift", "cec/shift_data_3.txt"), ("GP_Yacht", "instance", "regression/yacht_hydrodynamics.data")]
+)
+def test_a_preset_logs_the_checksum_of_its_data_file(repository_root, name, field, file):
+    datasets = dataset_provenance(load_presets()[name].build(_RUN_ID, {}))
+
+    assert datasets[f"{field}_sha256"] == _manifest(repository_root)["files"][file]["sha256"]
+
+
 def test_the_gp_definition_takes_the_function_set_and_depth_the_run_uses():
     config = load_presets()["GP_Nguyen7"].build(_RUN_ID, {})
     config = config.model_copy(update={"algorithm_params": {**config.algorithm_params, "function_set": "arithmetic", "max_depth": 9}})

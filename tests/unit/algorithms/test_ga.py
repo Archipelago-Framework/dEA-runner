@@ -181,7 +181,7 @@ def test_ga_preserves_population_size_and_improves_fitness(make_context):
 
 
 # Logging an elite again would fabricate a self-loop every generation.
-def test_ga_elites_are_carried_forward_without_being_re_logged(make_context, captured_lines):
+def test_ga_elites_are_carried_forward_without_being_re_logged(make_context):
     ctx = make_context("knapsack", KNAPSACK_INSTANCE)
     algorithm = GeneticAlgorithm(ctx, elitism=3, log_elites=False)
     population = algorithm.initialize(20)

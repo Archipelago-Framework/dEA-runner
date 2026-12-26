@@ -80,7 +80,7 @@ class Master:
         settings = self.settings
         stream = stream_key(self.run_id)
         ping_broker(settings.redis_url, settings.broker_connect_timeout_seconds)
-        existing = stream_length(settings.redis_url, stream)
+        existing = stream_length(settings.redis_url, stream, settings.broker_connect_timeout_seconds)
         if existing:
             raise FileExistsError(
                 f"run_id {self.run_id!r} has already been used: {stream} holds {existing} entries, "

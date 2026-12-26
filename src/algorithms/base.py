@@ -138,7 +138,7 @@ class Algorithm(ABC):
     supported_domains: frozenset[Domain] = frozenset()
     genome_encoding: GenomeEncoding = GenomeEncoding.REAL_VECTOR
 
-    def __init__(self, ctx: IslandContext, **params: Any) -> None:
+    def __init__(self, ctx: IslandContext) -> None:
         self.ctx = ctx
         self.problem = ctx.problem
         self.rng = ctx.rng
