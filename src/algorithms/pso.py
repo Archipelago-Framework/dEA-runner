@@ -159,8 +159,6 @@ class ParticleSwarmOptimization(Algorithm):
                 velocity=new_velocity,
                 parent_ids=[particle.individual_id, informant.individual_id],
                 operator=Operator.PSO_MOVE.value,
-                origin_island=particle.origin_island,
-                origin_individual_id=particle.origin_individual_id,
             )
             self.ctx.evaluate(moved)
 

@@ -276,7 +276,7 @@ class GeneticProgramming(Algorithm):
 
     def serialize_migrant(self, individual: Individual) -> dict[str, Any]:
         return {
-            "genome": canonical(individual.genome.root),
+            "genome": canonical(individual.genome.root, exact_constants=True),
             "fitness": float(individual.fitness),
             "individual_id": individual.individual_id,
         }

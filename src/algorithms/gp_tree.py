@@ -89,12 +89,12 @@ def evaluate(node: Node, x: np.ndarray, variables: Sequence[str]) -> np.ndarray:
     return primitive.call(*arguments)
 
 
-def canonical(node: Node) -> str:
+def canonical(node: Node, *, exact_constants: bool = False) -> str:
     if node.is_constant:
-        return f"{float(node.value):.6g}"
+        return repr(float(node.value)) if exact_constants else f"{float(node.value):.6g}"
     if node.is_terminal:
         return node.symbol
-    return f"{node.symbol}({','.join(canonical(child) for child in node.children)})"
+    return f"{node.symbol}({','.join(canonical(child, exact_constants=exact_constants) for child in node.children)})"
 
 
 def parse(text: str) -> Node:

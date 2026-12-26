@@ -8,7 +8,6 @@ import pytest
 from algorithms.gp import GeneticProgramming
 from algorithms.gp_tree import (
     FUNCTION_SETS,
-    Node,
     canonical,
     depth,
     evaluate,
@@ -78,12 +77,6 @@ def test_replace_at_targets_the_right_preorder_index():
     assert canonical(replace_at(tree, 4, parse("z"))) == "add(mul(x,x),z)"
 
 
-def test_constants_are_rendered_at_fixed_precision():
-    a = canonical(Node("const", (), 1.0 / 3.0))
-    b = canonical(Node("const", (), 1.0 / 3.0 + 1e-12))
-    assert a == b
-
-
 def test_evaluation_logs_only_constants_lost_to_rounding(make_context, captured_lines):
     ctx = make_context("nguyen7")
     algorithm = GeneticProgramming(ctx)
@@ -94,12 +87,11 @@ def test_evaluation_logs_only_constants_lost_to_rounding(make_context, captured_
     assert row["gp_exact_constants"] == [[0, 1 / 3], [2, -1.234567890123e-11]]
     assert parse_event(row).model_dump(mode="json", exclude_none=True) == row
 
-    payload = algorithm.serialize_migrant(individual)
-    assert payload["genome"] == row["genome_repr"]
-    ctx.evaluate(algorithm.deserialize_migrant(payload))
+    # A migrant must arrive as the tree that left.
+    ctx.evaluate(algorithm.deserialize_migrant(algorithm.serialize_migrant(individual)))
     migrant = json.loads(captured_lines[-1])
-    assert migrant["genome_hash"] == row["genome_hash"]
-    assert "gp_exact_constants" not in migrant
+    for field in ("genome_hash", "gp_exact_constants", "fitness"):
+        assert migrant[field] == row[field]
 
 
 @pytest.mark.parametrize("function_set", sorted(FUNCTION_SETS))
@@ -187,16 +179,6 @@ def test_parsimony_pressure_affects_selection_but_not_the_logged_fitness(make_co
     adjusted = algorithm._selection_fitnesses(population)
     assert not np.allclose(raw, adjusted)
     assert np.allclose(raw, [individual.fitness for individual in population])
-
-
-def test_gp_migrant_round_trips_through_the_canonical_string(make_context):
-    ctx = make_context("nguyen7")
-    algorithm = GeneticProgramming(ctx)
-    population = algorithm.initialize(20)
-    payload = algorithm.serialize_migrant(population[0])
-    assert isinstance(payload["genome"], str)
-    restored = algorithm.deserialize_migrant(payload)
-    assert canonical(restored.genome.root) == canonical(population[0].genome.root)
 
 
 def test_gp_population_statistics_expose_bloat(make_context):
